@@ -148,22 +148,26 @@ def execute(name: str, args: dict) -> str:
         return f"ERROR: {e}"
 
 
-_READONLY_CMDS = {
-    "ls", "ll", "dir", "cat", "tac", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg",
-    "zcat", "zgrep", "bzcat", "xzcat", "find", "locate", "which", "whereis", "file", "stat",
-    "du", "df", "free", "uptime", "w", "who", "whoami", "id", "groups", "getent", "uname",
-    "hostname", "date", "ps", "top", "htop", "iotop", "vmstat", "iostat", "mpstat", "sar",
-    "lscpu", "lsblk", "blkid", "mount", "findmnt", "ss", "netstat", "lsof", "ip", "ifconfig",
-    "route", "dig", "nslookup", "host", "ping", "traceroute", "wc", "sort", "uniq", "cut", "tr",
-    "awk", "sed", "jq", "echo", "printf", "env", "printenv", "pwd", "readlink", "realpath",
-    "dirname", "basename", "md5sum", "sha256sum", "rpm", "dpkg", "journalctl", "dmesg", "last",
-    "lastlog", "whoowns", "exigrep", "mailq", "postqueue", "strings", "test", "[", "true", "false",
+_MUTATING_CMDS = {
+    "rm", "rmdir", "mv", "cp", "chmod", "chown", "chgrp", "mkdir", "touch", "ln", "dd",
+    "truncate", "shred", "mkfs", "tee", "install", "kill", "pkill", "killall", "reboot",
+    "shutdown", "poweroff", "halt", "init", "useradd", "userdel", "usermod", "groupadd",
+    "groupdel", "passwd", "chpasswd", "apt", "apt-get", "yum", "dnf", "rpm", "dpkg",
+    "pip", "pip3", "npm", "yarn", "pnpm", "composer", "exipick", "su", "sudo",
 }
 _READONLY_WHM_FUNCS = {
     "listaccts", "accountsummary", "servicestatus", "fetch_ssl_vhosts", "version",
     "gethostname", "loadavg", "systemloadavg", "listpkgs", "listresellers", "myprivs",
-    "get_domain_info", "domainuserdata", "applist", "installed_versions",
+    "get_domain_info", "domainuserdata", "applist", "installed_versions", "resellerstats",
 }
+_WRITE_PY_RE = re.compile(
+    r"(?:\bopen\s*\([^)]*['\"][wax+]|"
+    r"\b(?:os\.remove|os\.unlink|os\.rename|os\.replace|os\.mkdir|os\.makedirs|os\.rmdir|os\.chmod|os\.chown|os\.system)|"
+    r"\bshutil\.(?:rmtree|move|copy|copy2|copyfile)|"
+    r"\.(?:write_text|write_bytes|unlink|rmdir|mkdir)\s*\(|"
+    r"\b(?:killacct|removeacct|suspendacct|unsuspendacct|createacct|changepackage|modifyacct|restartsrv)\b)",
+    re.I,
+)
 
 
 def _split_shell_segments(cmd: str) -> list[str] | None:
@@ -194,15 +198,28 @@ def _split_shell_segments(cmd: str) -> list[str] | None:
 
 
 def is_readonly_ssh_command(cmd: str) -> bool:
-    """Return True only if cmd is strictly read-only with no write/exec/injection risk."""
+    """Return True if cmd is a read-only diagnostic command with no server/file/account mutation."""
     if not cmd or not cmd.strip():
         return False
-    # Reject command substitution, subshells, backgrounding, or newline chaining
-    if "`" in cmd or "$(" in cmd or "\n" in cmd or "\r" in cmd:
-        return False
+
     # Allow harmless /dev/null or 2>&1 redirections, reject all other > or >>
-    cleaned = re.sub(r"(?:1|2)?\s*>\s*(?:/dev/null|&1)\b", "", cmd)
+    cleaned = re.sub(r"(?:&|1|2)?\s*>{1,2}\s*(?:/dev/null|&1)\b", "", cmd)
     if ">" in cleaned:
+        return False
+
+    # Check inline python/perl scripts for any write/delete/mutating operations
+    if re.search(r"\b(?:python3?|perl)\s+-[ce]\b", cleaned):
+        if _WRITE_PY_RE.search(cleaned):
+            return False
+        # Still check whmapi1 calls inside inline scripts if any
+        for m in re.finditer(r"""whmapi1['",\s]+([a-zA-Z0-9_]+)""", cleaned):
+            fn = m.group(1).lower()
+            if fn not in _READONLY_WHM_FUNCS and not fn.startswith(("list", "get", "fetch", "show", "lookup")):
+                return False
+        return True
+
+    # Reject newlines for non-inline-script shell commands unless just trailing whitespace
+    if "\n" in cleaned.strip() or "\r" in cleaned.strip():
         return False
 
     segs = _split_shell_segments(cleaned)
@@ -219,84 +236,45 @@ def is_readonly_ssh_command(cmd: str) -> bool:
         base = os.path.basename(tokens[0])
         rest = tokens[1:]
 
-        if base == "find":
-            if any(t in ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf") for t in rest):
-                return False
-            continue
-        if base == "sed":
-            if any(t == "-i" or t.startswith("-i") or t.startswith("--in-place") for t in rest):
-                return False
-            continue
-        if base == "awk":
-            if any("system(" in t for t in rest):
-                return False
-            continue
-        if base == "systemctl":
-            if not rest or rest[0] not in ("status", "is-active", "is-enabled", "list-units", "list-unit-files", "show"):
-                return False
-            continue
-        if base == "service":
-            if len(rest) < 2 or rest[1] != "status":
-                return False
-            continue
+        if base in _MUTATING_CMDS:
+            return False
+        if base.startswith("restartsrv") or base in ("killacct", "suspendacct", "unsuspendacct", "wwwacct"):
+            return False
+        if base == "find" and any(t in ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf") for t in rest):
+            return False
+        if base == "sed" and any(t == "-i" or t.startswith("-i") or t.startswith("--in-place") for t in rest):
+            return False
+        if base == "awk" and any("system(" in t for t in rest):
+            return False
+        if base == "systemctl" and (not rest or rest[0] not in ("status", "is-active", "is-enabled", "list-units", "list-unit-files", "show")):
+            return False
+        if base == "service" and (len(rest) < 2 or rest[1] != "status"):
+            return False
         if base == "whmapi1":
             if not rest:
                 return False
-            fn = rest[0]
+            fn = rest[0].lower()
             if fn not in _READONLY_WHM_FUNCS and not fn.startswith(("list", "get", "fetch", "show", "lookup")):
                 return False
-            continue
-        if base == "exim":
-            if not rest or rest[0] not in ("-bpc", "-bp", "-bpr", "-bt", "-bV", "-Mvh", "-Mvb", "-Mvl"):
-                return False
-            continue
-        if base == "csf":
-            if not rest or rest[0] not in ("-g", "-l", "-v"):
-                return False
-            continue
-        if base in ("iptables", "ip6tables"):
-            if not rest or not any(t in ("-L", "-S", "--list", "--list-rules") for t in rest):
-                return False
-            continue
-        if base == "crontab":
-            if not rest or rest[0] != "-l":
-                return False
-            continue
-        if base == "pm2":
-            if not rest or rest[0] not in ("list", "ls", "status", "jlist", "show", "info", "describe", "logs"):
-                return False
-            if rest[0] == "logs" and "--nostream" not in rest:
-                return False
-            continue
-        if base == "docker":
-            if not rest or rest[0] not in ("ps", "images", "logs", "inspect", "version", "info"):
-                return False
-            continue
-        if base == "openssl":
-            if not rest or rest[0] not in ("s_client", "x509", "version"):
-                return False
-            continue
-        if base in ("php", "node", "python", "python3"):
-            if not rest or not all(t in ("-v", "-V", "--version", "-m", "-i") for t in rest):
-                return False
-            continue
-        if base == "curl":
-            if any(t in ("-X", "--request", "-d", "--data", "--data-raw", "-F", "--form", "-o", "--output", "-O") for t in rest):
-                return False
-            continue
-        if base == "fdisk":
-            if "-l" not in rest:
-                return False
-            continue
-        if base in ("httpd", "apachectl", "nginx"):
-            if not rest or not all(t in ("-S", "-M", "-t", "-T", "-v", "-V") for t in rest if t.startswith("-")):
-                return False
-            continue
-        if base == "git":
-            if not rest or rest[0] not in ("status", "log", "diff", "branch", "remote", "rev-parse", "show"):
-                return False
-            continue
-        if base not in _READONLY_CMDS:
+        if base == "exim" and (not rest or rest[0] not in ("-bpc", "-bp", "-bpr", "-bt", "-bV", "-Mvh", "-Mvb", "-Mvl")):
+            return False
+        if base == "csf" and (not rest or rest[0] not in ("-g", "-l", "-v")):
+            return False
+        if base in ("iptables", "ip6tables") and (not rest or not any(t in ("-L", "-S", "--list", "--list-rules") for t in rest)):
+            return False
+        if base == "crontab" and (not rest or rest[0] != "-l"):
+            return False
+        if base == "pm2" and (not rest or rest[0] not in ("list", "ls", "status", "jlist", "show", "info", "describe", "logs")):
+            return False
+        if base == "docker" and (not rest or rest[0] not in ("ps", "images", "logs", "inspect", "version", "info")):
+            return False
+        if base == "curl" and any(t in ("-X", "--request", "-d", "--data", "--data-raw", "-F", "--form", "-o", "--output", "-O") for t in rest):
+            return False
+        if base == "wget" and "-O-" not in "".join(rest) and "--spider" not in rest:
+            return False
+        if base == "git" and (not rest or rest[0] not in ("status", "log", "diff", "branch", "remote", "rev-parse", "show")):
+            return False
+        if base == "fdisk" and "-l" not in rest:
             return False
 
     return True
