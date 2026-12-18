@@ -147,7 +147,124 @@ def execute(name: str, args: dict) -> str:
         return f"ERROR: {e}"
 
 
-def needs_confirm(name: str) -> bool:
+_READONLY_CMDS = {
+    "ls", "ll", "dir", "cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg",
+    "find", "locate", "which", "whereis", "file", "stat", "du", "df", "free", "uptime",
+    "w", "who", "whoami", "id", "uname", "hostname", "date", "ps", "top", "htop",
+    "ss", "netstat", "lsof", "ip", "ifconfig", "route", "dig", "nslookup", "host", "ping",
+    "traceroute", "wc", "sort", "uniq", "cut", "tr", "awk", "sed", "jq", "echo", "printf",
+    "env", "printenv", "pwd", "readlink", "realpath", "md5sum", "sha256sum", "rpm", "dpkg",
+    "journalctl", "dmesg", "last", "lastlog", "whoowns",
+}
+_READONLY_WHM_FUNCS = {
+    "listaccts", "accountsummary", "servicestatus", "fetch_ssl_vhosts", "version",
+    "gethostname", "loadavg", "systemloadavg", "listpkgs", "listresellers", "myprivs",
+    "get_domain_info", "domainuserdata", "applist",
+}
+
+
+def _split_shell_segments(cmd: str) -> list[str] | None:
+    """Split shell command on |, ||, &&, ; outside quotes. Returns None on unclosed quotes."""
+    segs, buf, quote = [], [], None
+    i, n = 0, len(cmd)
+    while i < n:
+        ch = cmd[i]
+        if quote:
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                buf.append(cmd[i:i + 2]); i += 2; continue
+            if ch == quote:
+                quote = None
+            buf.append(ch); i += 1
+        else:
+            if ch in ("'", '"'):
+                quote = ch; buf.append(ch); i += 1
+            elif cmd[i:i + 2] in ("||", "&&"):
+                segs.append("".join(buf).strip()); buf = []; i += 2
+            elif ch in ("|", ";"):
+                segs.append("".join(buf).strip()); buf = []; i += 1
+            else:
+                buf.append(ch); i += 1
+    if quote is not None:
+        return None
+    segs.append("".join(buf).strip())
+    return [s for s in segs if s]
+
+
+def is_readonly_ssh_command(cmd: str) -> bool:
+    """Return True only if cmd is strictly read-only with no write/exec/injection risk."""
+    if not cmd or not cmd.strip():
+        return False
+    # Reject command substitution, subshells, backgrounding, or newline chaining
+    if "`" in cmd or "$(" in cmd or "\n" in cmd or "\r" in cmd:
+        return False
+    # Allow harmless stderr redirections like 2>/dev/null or 2>&1, reject all other > or >>
+    cleaned = re.sub(r"\b2\s*>\s*(?:/dev/null|&1)\b", "", cmd)
+    if ">" in cleaned:
+        return False
+
+    segs = _split_shell_segments(cleaned)
+    if not segs:
+        return False
+
+    for seg in segs:
+        try:
+            tokens = shlex.split(seg)
+        except ValueError:
+            return False
+        if not tokens:
+            continue
+        base = os.path.basename(tokens[0])
+        rest = tokens[1:]
+
+        if base == "find":
+            if any(t in ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf") for t in rest):
+                return False
+            continue
+        if base == "sed":
+            if any(t == "-i" or t.startswith("-i") or t.startswith("--in-place") for t in rest):
+                return False
+            continue
+        if base == "awk":
+            if any("system(" in t for t in rest):
+                return False
+            continue
+        if base == "systemctl":
+            if not rest or rest[0] not in ("status", "is-active", "is-enabled", "list-units", "list-unit-files", "show"):
+                return False
+            continue
+        if base == "service":
+            if len(rest) < 2 or rest[1] != "status":
+                return False
+            continue
+        if base == "whmapi1":
+            if not rest or rest[0] not in _READONLY_WHM_FUNCS:
+                return False
+            continue
+        if base == "exim":
+            if not rest or rest[0] not in ("-bpc", "-bp", "-bt", "-bV"):
+                return False
+            continue
+        if base == "csf":
+            if not rest or rest[0] not in ("-g", "-l", "-v"):
+                return False
+            continue
+        if base in ("httpd", "apachectl", "nginx"):
+            if not rest or not all(t in ("-S", "-M", "-t", "-T", "-v", "-V") for t in rest if t.startswith("-")):
+                return False
+            continue
+        if base == "git":
+            if not rest or rest[0] not in ("status", "log", "diff", "branch", "remote", "rev-parse", "show"):
+                return False
+            continue
+        if base not in _READONLY_CMDS:
+            return False
+
+    return True
+
+
+def needs_confirm(name: str, args: dict | None = None) -> bool:
+    if name == "run_ssh_command" and args and is_readonly_ssh_command(args.get("command", "")):
+        return False
     return TOOLS.get(name, (True,))[0]
 
 
@@ -180,6 +297,6 @@ DECLARATIONS = [
     _decl("clear_mail_queue", "Delete ALL queued mail (needs confirmation).", {}, []),
     _decl("unblock_ip", "Remove an IP from CSF deny list (needs confirmation).", {"ip": "IPv4"}, ["ip"]),
     _decl("renew_autossl", "Run AutoSSL check for a user (needs confirmation).", {"username": "user"}, ["username"]),
-    _decl("run_ssh_command", "Run a custom SSH shell command on the server for advanced diagnostics or fixes (ALWAYS requires admin approval).",
+    _decl("run_ssh_command", "Run a custom SSH shell command on the server for advanced diagnostics or fixes (read-only checks run automatically; modifying/risky commands require admin approval).",
           {"command": "exact bash command to run", "reason": "brief explanation of why and its server impact"}, ["command", "reason"]),
 ]

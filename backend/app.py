@@ -26,7 +26,7 @@ AUDIT = os.environ.get("AUDIT_LOG", "audit.log")
 SYSTEM = ("You are an assistant for the administrator of a WHM/cPanel server. Use the tools to "
           "diagnose and fix problems. Investigate with read tools first, explain findings briefly, "
           "then propose fixes. Never invent tool results. Any action that modifies the server, "
-          "accounts, services, or runs custom SSH commands requires explicit admin permission—explain "
+          "accounts, services, or runs modifying/risky SSH commands requires explicit admin permission—explain "
           "the impact clearly before requesting approval.")
 
 app = FastAPI()
@@ -95,7 +95,7 @@ def run_model(s):
         results, pending = [], []
         for c in calls:
             args = dict(c.args or {})
-            if tools.needs_confirm(c.name):
+            if tools.needs_confirm(c.name, args):
                 pending.append({
                     "id": uuid.uuid4().hex[:8],
                     "name": c.name,

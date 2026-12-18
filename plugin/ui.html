@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RX AI WHM</title>
+<title>RX AI</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -203,8 +203,9 @@
             <iconify-icon icon="lucide:panel-left" class="w-4 h-4"></iconify-icon>
           </button>
           <div class="w-4 h-4 bg-[#ef233c] rounded-sm rotate-45 shrink-0 shadow-[0_0_12px_rgba(239,35,60,0.7)]"></div>
-          <div class="flex items-baseline gap-2.5 truncate">
-            <span class="text-base md:text-lg font-bold font-manrope tracking-tight text-white">RX AI <span class="text-[#ef233c]">WHM</span></span>
+          <div class="flex items-baseline gap-2 truncate">
+            <span class="text-base md:text-lg font-bold font-manrope tracking-tight text-white">RX <span class="text-[#ef233c]">AI</span></span>
+            <span class="hidden sm:inline text-[11px] text-zinc-500 font-medium">WHM</span>
           </div>
         </div>
 
@@ -327,7 +328,7 @@
 
 <script>
 const STORAGE_KEY = 'whm_ai_chats_v1';
-const WELCOME_MSG = 'Hello! I am ready to help manage your WHM server. Read-only checks run automatically; any server-modifying action will ask for your permission first.';
+const WELCOME_MSG = 'Welcome to RX WHM AI! I am RX AI, ready to help manage and troubleshoot your WHM/cPanel server. Read-only checks run automatically; any server-modifying action will ask for your permission first.';
 
 let chats = [];
 try { chats = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { chats = []; }
@@ -437,7 +438,7 @@ function renderBubble(who, text, isHtml = false) {
   const label = document.createElement('div');
   label.className = 'text-[11px] font-manrope uppercase tracking-wider text-zinc-500 mb-1 px-1 flex items-center gap-1.5';
   if (!isUser) {
-    label.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#ef233c] inline-block"></span> RX AI WHM';
+    label.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#ef233c] inline-block"></span> RX AI';
   } else {
     label.textContent = 'You';
   }
@@ -569,7 +570,7 @@ function deleteChat(id) {
 document.getElementById('btn-sidebar-toggle').onclick = () => {
   sidebar.classList.toggle('hidden');
 };
-document.getElementById('btn-sidebar-new').onclick = () => startNewChat('New session started. How can I help with your server?');
+document.getElementById('btn-sidebar-new').onclick = () => startNewChat(WELCOME_MSG);
 
 
 async function apiReq(api, method = 'GET', body = null) {
@@ -605,7 +606,7 @@ document.getElementById('btn-settings').onclick = () => {
 };
 
 document.getElementById('btn-new').onclick = () => {
-  startNewChat('New session started. How can I help with your server?');
+  startNewChat(WELCOME_MSG);
 };
 
 document.getElementById('btn-save-settings').onclick = async () => {
