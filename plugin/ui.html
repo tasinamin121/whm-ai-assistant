@@ -51,6 +51,34 @@
 
   .animate-fade-up { animation: fade-in-up 0.35s ease-out forwards; }
 
+  @keyframes think-bar {
+    0%, 100% { transform: scaleY(0.35); opacity: 0.45; }
+    50% { transform: scaleY(1); opacity: 1; }
+  }
+  @keyframes think-shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+  .think-bar {
+    width: 3px;
+    height: 14px;
+    border-radius: 999px;
+    background: #ef233c;
+    animation: think-bar 1s ease-in-out infinite;
+    box-shadow: 0 0 8px rgba(239, 35, 60, 0.7);
+  }
+  .think-bar:nth-child(2) { animation-delay: 0.15s; }
+  .think-bar:nth-child(3) { animation-delay: 0.3s; }
+  .think-bar:nth-child(4) { animation-delay: 0.45s; }
+  .think-text-shimmer {
+    background: linear-gradient(90deg, #a1a1aa 0%, #ffffff 45%, #ef233c 55%, #a1a1aa 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: think-shimmer 2.2s linear infinite;
+  }
+
   /* Parallax Stars */
   .stars-1 { box-shadow: 234px 124px #fff, 654px 345px #fff, 876px 12px #fff, 1200px 800px #fff, 400px 1500px #fff, 1800px 200px #fff, 100px 1000px #fff, 900px 1900px #fff, 500px 600px #fff, 1400px 100px #fff, 300px 400px #fff, 1600px 1200px #fff; }
   .stars-2 { box-shadow: 123px 456px #fff, 789px 234px #fff, 456px 890px #fff, 1100px 300px #fff, 200px 1200px #fff, 1500px 500px #fff, 600px 1700px #fff, 1300px 900px #fff; }
@@ -151,12 +179,15 @@
   <div class="gradient-blur"></div>
 
   <!-- App Shell -->
-  <div class="relative z-10 h-screen max-w-5xl mx-auto px-4 pt-4 pb-4 flex flex-col gap-3">
+  <div class="relative z-10 h-screen max-w-7xl mx-auto px-3 sm:px-4 pt-4 pb-4 flex flex-col gap-3">
 
     <!-- Floating Pill Navbar -->
     <header class="shrink-0">
-      <nav class="flex items-center justify-between gap-3 bg-black/60 backdrop-blur-xl border border-white/10 rounded-full px-5 py-2.5 shadow-2xl">
-        <div class="flex items-center gap-3 min-w-0">
+      <nav class="flex items-center justify-between gap-3 bg-black/60 backdrop-blur-xl border border-white/10 rounded-full px-4 sm:px-5 py-2.5 shadow-2xl">
+        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <button type="button" id="btn-sidebar-toggle" title="Toggle Conversations" class="md:hidden inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/5 border border-white/10 text-zinc-300 hover:text-white cursor-pointer">
+            <iconify-icon icon="lucide:panel-left" class="w-4 h-4"></iconify-icon>
+          </button>
           <div class="w-4 h-4 bg-[#ef233c] rounded-sm rotate-45 shrink-0 shadow-[0_0_12px_rgba(239,35,60,0.7)]"></div>
           <div class="flex items-baseline gap-2.5 truncate">
             <span class="text-base md:text-lg font-bold font-manrope tracking-tight text-white">WHM Assistant</span>
@@ -222,47 +253,78 @@
       <div id="settings-msg" class="relative z-10 mt-2.5 text-xs text-zinc-400"></div>
     </section>
 
-    <!-- Chat Log -->
-    <main id="log" class="chat-scroll flex-1 overflow-y-auto bg-black/50 backdrop-blur-xl border border-white/10 rounded-2xl p-4 sm:p-6 flex flex-col gap-4 shadow-2xl"></main>
+    <!-- Main Workspace: Left Sidebar + Chat Area -->
+    <div class="flex-1 min-h-0 flex gap-3 relative">
 
-    <!-- Pending Permission Card Container -->
-    <div id="pending" class="shrink-0"></div>
+      <!-- Left Sidebar (Previous Conversations) -->
+      <aside id="sidebar" class="hidden md:flex flex-col w-64 lg:w-72 shrink-0 bg-black/65 backdrop-blur-xl border border-white/10 rounded-2xl p-3 shadow-2xl z-30 md:static absolute inset-y-0 left-0">
+        <div class="flex items-center justify-between px-2 pb-3 mb-2 border-b border-white/10">
+          <div class="flex items-center gap-2">
+            <iconify-icon icon="lucide:messages-square" class="w-4 h-4 text-[#ef233c]"></iconify-icon>
+            <span class="text-xs font-bold uppercase tracking-widest text-zinc-300 font-manrope">History</span>
+          </div>
+          <button type="button" id="btn-sidebar-new" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-semibold text-zinc-300 hover:text-white hover:border-[#ef233c]/60 transition-all cursor-pointer">
+            <iconify-icon icon="lucide:plus" class="w-3 h-3 text-[#ef233c]"></iconify-icon> New
+          </button>
+        </div>
+        <div id="chat-list" class="chat-scroll flex-1 overflow-y-auto flex flex-col gap-1.5 pr-0.5"></div>
+      </aside>
 
-    <!-- Quick Action Chips -->
-    <div class="shrink-0 flex gap-2 flex-wrap">
-      <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check server health status (load, memory, disk, services)">
-        <iconify-icon icon="lucide:activity" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Server Health
-      </button>
-      <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check disk and inode usage">
-        <iconify-icon icon="lucide:hard-drive" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Disk &amp; Inodes
-      </button>
-      <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check mail queue count">
-        <iconify-icon icon="lucide:mail" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Mail Queue
-      </button>
-      <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check status of all WHM services">
-        <iconify-icon icon="lucide:server" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Services Status
-      </button>
-      <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Find owner of domain ">
-        <iconify-icon icon="lucide:globe" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Find Domain Owner
-      </button>
+      <!-- Right Main Column -->
+      <div class="flex-1 min-w-0 flex flex-col gap-3">
+        <!-- Chat Log -->
+        <main id="log" class="chat-scroll flex-1 overflow-y-auto bg-black/50 backdrop-blur-xl border border-white/10 rounded-2xl p-4 sm:p-6 flex flex-col gap-4 shadow-2xl"></main>
+
+        <!-- Pending Permission Card Container -->
+        <div id="pending" class="shrink-0"></div>
+
+        <!-- Quick Action Chips -->
+        <div class="shrink-0 flex gap-2 flex-wrap">
+          <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check server health status (load, memory, disk, services)">
+            <iconify-icon icon="lucide:activity" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Server Health
+          </button>
+          <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check disk and inode usage">
+            <iconify-icon icon="lucide:hard-drive" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Disk &amp; Inodes
+          </button>
+          <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check mail queue count">
+            <iconify-icon icon="lucide:mail" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Mail Queue
+          </button>
+          <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check status of all WHM services">
+            <iconify-icon icon="lucide:server" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Services Status
+          </button>
+          <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Find owner of domain ">
+            <iconify-icon icon="lucide:globe" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Find Domain Owner
+          </button>
+        </div>
+
+        <!-- Composer -->
+        <form id="f" class="shrink-0 flex items-center gap-2 bg-black/70 backdrop-blur-xl border border-white/10 focus-within:border-[#ef233c]/70 rounded-full p-1.5 pl-5 transition-all shadow-2xl">
+          <input id="m" placeholder="Ask anything... e.g. Check why Apache is slow, or create a reseller account" autocomplete="off" class="flex-1 bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none">
+          <button type="submit" id="btn-send" class="shiny-cta group shrink-0">
+            <span class="relative z-10 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white">
+              Send <iconify-icon icon="lucide:arrow-right" class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5"></iconify-icon>
+            </span>
+          </button>
+        </form>
+      </div>
+
     </div>
-
-    <!-- Composer -->
-    <form id="f" class="shrink-0 flex items-center gap-2 bg-black/70 backdrop-blur-xl border border-white/10 focus-within:border-[#ef233c]/70 rounded-full p-1.5 pl-5 transition-all shadow-2xl">
-      <input id="m" placeholder="Ask anything... e.g. Check why Apache is slow, or create a reseller account" autocomplete="off" class="flex-1 bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none">
-      <button type="submit" id="btn-send" class="shiny-cta group shrink-0">
-        <span class="relative z-10 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white">
-          Send <iconify-icon icon="lucide:arrow-right" class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5"></iconify-icon>
-        </span>
-      </button>
-    </form>
 
   </div>
 
 <script>
-let sid = Math.random().toString(36).slice(2);
+const STORAGE_KEY = 'whm_ai_chats_v1';
+const WELCOME_MSG = 'Hello! I am ready to help manage your WHM server. Read-only checks run automatically; any server-modifying action will ask for your permission first.';
+
+let chats = [];
+try { chats = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { chats = []; }
+let sid = '';
+let thinkingSid = null;
+
 const log = document.getElementById('log'),
       pend = document.getElementById('pending'),
+      sidebar = document.getElementById('sidebar'),
+      chatList = document.getElementById('chat-list'),
       panel = document.getElementById('settings-panel'),
       badge = document.getElementById('key-badge'),
       badgeWrap = document.getElementById('key-badge-wrap'),
@@ -277,6 +339,70 @@ const log = document.getElementById('log'),
 
 const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
+function saveChats() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(chats.slice(0, 40))); } catch {}
+}
+
+function getChat(id = sid) {
+  return chats.find(c => c.id === id);
+}
+
+function fmtTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  return d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+}
+
+function renderSidebar() {
+  chatList.innerHTML = '';
+  if (!chats.length) {
+    const empty = document.createElement('div');
+    empty.className = 'text-xs text-zinc-600 text-center py-8 px-2';
+    empty.textContent = 'No previous conversations yet.';
+    chatList.append(empty);
+    return;
+  }
+  chats.forEach(c => {
+    const active = c.id === sid;
+    const isThinking = thinkingSid === c.id;
+    const row = document.createElement('div');
+    row.className = 'group flex items-center gap-2 px-3 py-2.5 rounded-xl border transition-all cursor-pointer ' + (
+      active
+        ? 'bg-[#ef233c]/10 border-[#ef233c]/40 text-white shadow-[0_0_15px_rgba(239,35,60,0.12)]'
+        : 'bg-white/[0.02] border-transparent hover:bg-white/5 hover:border-white/10 text-zinc-400 hover:text-zinc-200'
+    );
+    row.onclick = () => loadChat(c.id);
+
+    const dotWrap = document.createElement('div');
+    dotWrap.className = 'shrink-0 flex items-center justify-center w-4 h-4';
+    if (isThinking) {
+      dotWrap.innerHTML = '<span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#ef233c] opacity-80"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#ef233c]"></span></span>';
+    } else {
+      dotWrap.innerHTML = `<iconify-icon icon="lucide:message-square" class="w-3.5 h-3.5 ${active ? 'text-[#ef233c]' : 'text-zinc-500'}"></iconify-icon>`;
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'flex-1 min-w-0';
+    const title = document.createElement('div');
+    title.className = 'text-xs font-medium truncate font-manrope';
+    title.textContent = c.title || 'New Chat';
+    const sub = document.createElement('div');
+    sub.className = 'text-[10px] mt-0.5 flex items-center gap-1.5 ' + (isThinking ? 'think-text-shimmer font-semibold' : 'text-zinc-500');
+    sub.textContent = isThinking ? 'Thinking...' : fmtTime(c.updatedAt);
+    meta.append(title, sub);
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.title = 'Delete chat';
+    del.className = 'opacity-0 group-hover:opacity-100 shrink-0 p-1 rounded-lg text-zinc-500 hover:text-[#ef233c] hover:bg-white/5 transition-all';
+    del.innerHTML = '<iconify-icon icon="lucide:trash-2" class="w-3.5 h-3.5"></iconify-icon>';
+    del.onclick = e => { e.stopPropagation(); deleteChat(c.id); };
+
+    row.append(dotWrap, meta, del);
+    chatList.append(row);
+  });
+}
+
 function renderMd(text) {
   let h = esc(text || '');
   h = h.replace(/```([\s\S]*?)```/g, (_, c) => `<pre><code>${c.trim()}</code></pre>`);
@@ -290,7 +416,7 @@ function renderMd(text) {
   return h;
 }
 
-function add(who, text, isHtml = false) {
+function renderBubble(who, text, isHtml = false) {
   const isUser = who === 'You';
   const wrap = document.createElement('div');
   wrap.className = 'animate-fade-up flex flex-col max-w-[85%] ' + (isUser ? 'self-end items-end' : 'self-start items-start');
@@ -317,6 +443,84 @@ function add(who, text, isHtml = false) {
   log.scrollTop = log.scrollHeight;
   return wrap;
 }
+
+function add(who, text, isHtml = false, persist = true) {
+  const wrap = renderBubble(who, text, isHtml);
+  if (persist) {
+    const c = getChat();
+    if (c) {
+      c.messages.push({who, text, isHtml});
+      if (who === 'You' && (!c.title || c.title === 'New Chat')) {
+        c.title = text.length > 34 ? text.slice(0, 34) + '…' : text;
+      }
+      c.updatedAt = Date.now();
+      chats = [c, ...chats.filter(x => x.id !== c.id)];
+      saveChats();
+      renderSidebar();
+    }
+  }
+  return wrap;
+}
+
+function startThinking(labelText = 'Thinking & checking server...') {
+  thinkingSid = sid;
+  renderSidebar();
+  const html = `
+    <div class="flex items-center gap-3">
+      <div class="flex items-end gap-1 h-4" aria-hidden="true">
+        <span class="think-bar"></span>
+        <span class="think-bar"></span>
+        <span class="think-bar"></span>
+        <span class="think-bar"></span>
+      </div>
+      <span class="think-text-shimmer font-manrope font-semibold text-xs tracking-wide">${esc(labelText)}</span>
+    </div>`;
+  return renderBubble('AI', html, true);
+}
+
+function stopThinking(waitEl) {
+  if (waitEl) waitEl.remove();
+  thinkingSid = null;
+  renderSidebar();
+}
+
+function loadChat(id) {
+  const c = getChat(id);
+  if (!c) return;
+  sid = c.id;
+  log.innerHTML = '';
+  pend.innerHTML = '';
+  c.messages.forEach(m => renderBubble(m.who, m.text, m.isHtml));
+  renderSidebar();
+  if (window.innerWidth < 768) sidebar.classList.add('hidden');
+}
+
+function startNewChat(welcomeText = WELCOME_MSG) {
+  sid = Math.random().toString(36).slice(2);
+  const conv = {id: sid, title: 'New Chat', updatedAt: Date.now(), messages: []};
+  chats.unshift(conv);
+  log.innerHTML = '';
+  pend.innerHTML = '';
+  add('AI', welcomeText, false, true);
+  if (window.innerWidth < 768) sidebar.classList.add('hidden');
+}
+
+function deleteChat(id) {
+  chats = chats.filter(c => c.id !== id);
+  saveChats();
+  if (id === sid) {
+    if (chats.length) loadChat(chats[0].id);
+    else startNewChat();
+  } else {
+    renderSidebar();
+  }
+}
+
+document.getElementById('btn-sidebar-toggle').onclick = () => {
+  sidebar.classList.toggle('hidden');
+};
+document.getElementById('btn-sidebar-new').onclick = () => startNewChat('New session started. How can I help with your server?');
+
 
 async function apiReq(api, method = 'GET', body = null) {
   const opts = {method};
@@ -351,9 +555,7 @@ document.getElementById('btn-settings').onclick = () => {
 };
 
 document.getElementById('btn-new').onclick = () => {
-  sid = Math.random().toString(36).slice(2);
-  log.innerHTML = ''; pend.innerHTML = '';
-  add('AI', 'New session started. How can I help with your server?');
+  startNewChat('New session started. How can I help with your server?');
 };
 
 document.getElementById('btn-save-settings').onclick = async () => {
@@ -426,9 +628,9 @@ function show(r) {
   allowBtn.onclick = async () => {
     const ids = [...box.querySelectorAll('input:checked')].map(i => i.value);
     pend.innerHTML = '';
-    const wait = add('AI', '<em class="text-zinc-400">Executing approved command(s)...</em>', true);
+    const wait = startThinking('Executing approved command(s)...');
     const res = await apiReq('confirm', 'POST', {session: sid, approve_ids: ids});
-    wait.remove();
+    stopThinking(wait);
     show(res);
   };
 
@@ -437,9 +639,9 @@ function show(r) {
   denyBtn.textContent = 'Deny All';
   denyBtn.onclick = async () => {
     pend.innerHTML = '';
-    const wait = add('AI', '<em class="text-zinc-400">Cancelling action...</em>', true);
+    const wait = startThinking('Cancelling action...');
     const res = await apiReq('confirm', 'POST', {session: sid, approve_ids: []});
-    wait.remove();
+    stopThinking(wait);
     show(res);
   };
 
@@ -456,13 +658,13 @@ document.getElementById('f').onsubmit = async e => {
   inputEl.value = '';
   add('You', t);
   sendBtn.disabled = true;
-  const wait = add('AI', '<em class="text-zinc-400">Thinking &amp; checking server...</em>', true);
+  const wait = startThinking('Thinking & checking server...');
   try {
     const res = await apiReq('chat', 'POST', {session: sid, message: t});
-    wait.remove();
+    stopThinking(wait);
     show(res);
   } catch (err) {
-    wait.remove();
+    stopThinking(wait);
     add('AI', 'Request failed: ' + err);
   } finally {
     sendBtn.disabled = false;
@@ -470,7 +672,8 @@ document.getElementById('f').onsubmit = async e => {
   }
 };
 
-add('AI', 'Hello! I am ready to help manage your WHM server. Read-only checks run automatically; any server-modifying action will ask for your permission first.');
+if (chats.length) loadChat(chats[0].id);
+else startNewChat();
 apiReq('settings').then(applySettingsState);
 </script>
 </body>
