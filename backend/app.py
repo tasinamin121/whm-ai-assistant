@@ -58,7 +58,7 @@ PROVIDERS = {
     },
     "openrouter": {
         "env": "OPENROUTER_API_KEY",
-        "default_model": "meta-llama/llama-3.3-70b-instruct:free",
+        "default_model": "google/gemma-4-31b-it:free",
         "url": "https://openrouter.ai/api/v1/chat/completions",
         "models_url": "https://openrouter.ai/api/v1/models",
     },
@@ -146,10 +146,15 @@ def _oai_call(provider: str, model: str, messages: list[dict], use_tools: bool =
             if e.code == 400 and use_tools and "tool calling is not supported" in err_body.lower():
                 use_tools = False
                 continue
-            if attempt < 2 and e.code in (429, 502, 503):
+            if attempt < 2 and e.code in (404, 429, 502, 503):
                 if e.code == 429 and provider == "groq" and cur_model != "openai/gpt-oss-20b":
                     cur_model = "openai/gpt-oss-20b"
                     continue
+                if e.code in (404, 429) and provider == "openrouter" and cur_model != "google/gemma-4-26b-a4b-it:free":
+                    cur_model = "google/gemma-4-26b-a4b-it:free"
+                    continue
+                if e.code == 404:
+                    raise HTTPException(502, f"{provider.upper()} error ({e.code}): {err_body[:400]}")
                 time.sleep(2.0 * (attempt + 1))
                 continue
             raise HTTPException(502, f"{provider.upper()} error ({e.code}): {err_body[:400]}")
@@ -301,9 +306,15 @@ def list_provider_models(provider: str = "", x_token: str = Header("")):
                 preferred = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
                 ids = [m for m in preferred if m in ids] + [m for m in ids if m not in preferred]
             elif prov == "openrouter":
-                free_ids = [i for i in ids if i.endswith(":free")]
-                if free_ids:
-                    ids = free_ids[:40]
+                free_tools = [
+                    m["id"] for m in items
+                    if isinstance(m, dict) and m.get("id", "").endswith(":free")
+                    and "tools" in (m.get("supported_parameters") or [])
+                ]
+                free_ids = free_tools or [i for i in ids if i.endswith(":free")]
+                preferred = ["google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-super-vl:free", "z-ai/glm-5.3:free"]
+                ids = [m for m in preferred if m in free_ids] + [m for m in free_ids if m not in preferred]
+                ids = ids[:40]
             if ids:
                 return {"provider": prov, "models": ids}
         except Exception:
