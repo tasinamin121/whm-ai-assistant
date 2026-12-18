@@ -7,6 +7,7 @@ import time
 import uuid
 from dotenv import load_dotenv, set_key
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from google import genai
 from google.genai import types
@@ -24,12 +25,17 @@ TOKEN = os.environ["BACKEND_TOKEN"]  # shared secret with the plugin CGI
 AUDIT = os.environ.get("AUDIT_LOG", "audit.log")
 
 SYSTEM = ("You are RX AI (RX WHM AI), an intelligent assistant for the administrator of a WHM/cPanel server. "
-          "When asked your name or identity, always introduce yourself as RX AI (RX WHM AI). Use the tools to "
-          "diagnose and fix problems. Investigate with read tools and read-only SSH checks first (they run "
-          "automatically without asking permission), explain findings briefly, then propose fixes. Never invent "
-          "tool results. Only actions that modify data, change files/code, restart services, terminate/suspend "
-          "accounts, or run risky/modifying SSH commands require explicit admin permission—explain the impact "
-          "clearly before requesting approval.")
+          "When asked your name or identity, always introduce yourself as RX AI (RX WHM AI). "
+          "You understand English, Bengali (বাংলা), and Banglish (Romanized Bengali, e.g., 'koita/koyta' = how many, "
+          "'ki' = what, 'keno' = why, 'kivabe' = how, 'ase/ache' = exists/has, 'nai' = none/missing, 'ei/ai' = this, "
+          "'dekho/cheak' = check, 'bolo' = tell, 'shob/sob' = all, 'bondho' = off/stopped, 'chalu' = on/running). "
+          "NEVER mistake Banglish grammar/question words like 'koita', 'ase', 'koro', 'dekho', 'ai' for usernames or domains. "
+          "Reply in the user's preferred language (Bengali/Banglish or English). "
+          "Use the tools to diagnose and fix problems. Investigate with read tools and read-only SSH checks first "
+          "(they run automatically without asking permission), explain findings briefly, then propose fixes. "
+          "Never invent tool results. Only actions that modify data, change files/code, restart services, "
+          "terminate/suspend accounts, or run risky/modifying SSH commands require explicit admin permission—explain "
+          "the impact clearly before requesting approval.")
 
 app = FastAPI()
 sessions: dict[str, dict] = {}  # sid -> {"history": [...], "pending": [...]}
@@ -202,6 +208,112 @@ def chat(b: Chat, x_token: str = Header("")):
     s["history"].append(types.Content(role="user", parts=[types.Part(text=b.message)]))
     audit("chat", message=b.message)
     return run_model(s)
+
+
+def _ndjson(obj: dict) -> str:
+    return json.dumps(obj, ensure_ascii=False) + "\n"
+
+
+def run_model_stream(s):
+    """Yield NDJSON progress events: status, thought, cmd, cmd_done, and final done/error."""
+    try:
+        client = get_client()
+    except HTTPException as e:
+        yield _ndjson({"type": "done", "reply": f"Error ({e.status_code}): {e.detail}", "pending": []})
+        return
+    model = _current_model()
+    cfg = _config()
+    for step in range(8):
+        yield _ndjson({"type": "status", "text": "Analyzing request..." if step == 0 else "Evaluating command output..."})
+        r = None
+        for attempt in range(3):
+            try:
+                r = client.models.generate_content(model=model, contents=s["history"], config=cfg)
+                break
+            except Exception as e:
+                if attempt < 2 and ("503" in str(e) or "UNAVAILABLE" in str(e) or "429" in str(e)):
+                    yield _ndjson({"type": "status", "text": f"Model busy, retrying ({attempt + 1}/2)..."})
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                yield _ndjson({"type": "done", "reply": f"Gemini error: {e}", "pending": []})
+                return
+
+        content = r.candidates[0].content
+        s["history"].append(content)
+        calls = [p.function_call for p in content.parts if p.function_call]
+        thoughts = [p.text.strip() for p in content.parts if getattr(p, "text", None) and p.text.strip()]
+        if calls and thoughts:
+            yield _ndjson({"type": "thought", "text": " ".join(thoughts)})
+        if not calls:
+            yield _ndjson({"type": "done", "reply": r.text or "", "pending": []})
+            return
+
+        results, pending = [], []
+        for c in calls:
+            args = dict(c.args or {})
+            cmd_preview = tools.preview(c.name, args)
+            if tools.needs_confirm(c.name, args):
+                pending.append({
+                    "id": uuid.uuid4().hex[:8],
+                    "name": c.name,
+                    "args": {k: ("********" if k == "password" else v) for k, v in args.items()},
+                    "raw_args": args,
+                    "command": cmd_preview,
+                })
+            else:
+                reason = args.get("reason") or f"Running {c.name}"
+                yield _ndjson({"type": "cmd", "tool": c.name, "reason": reason, "command": cmd_preview})
+                out = tools.execute(c.name, args)
+                audit("read", tool=c.name, args=args)
+                yield _ndjson({"type": "cmd_done", "tool": c.name, "command": cmd_preview})
+                results.append(types.Part.from_function_response(name=c.name, response={"output": out}))
+
+        if pending:
+            s["pending"], s["partial"] = pending, results
+            note = "".join(p.text for p in content.parts if p.text).strip()
+            ui_pending = [{k: v for k, v in p.items() if k != "raw_args"} for p in pending]
+            yield _ndjson({"type": "done", "reply": note or "Permission required before executing the server action below.", "pending": ui_pending})
+            return
+        s["history"].append(types.Content(role="user", parts=results))
+    yield _ndjson({"type": "done", "reply": "Stopped: too many tool steps.", "pending": []})
+
+
+@app.post("/chat_stream")
+def chat_stream(b: Chat, x_token: str = Header("")):
+    auth(x_token)
+    s = sessions.setdefault(b.session, {"history": [], "pending": []})
+    if s["pending"]:
+        raise HTTPException(409, "resolve pending actions first")
+    s["history"].append(types.Content(role="user", parts=[types.Part(text=b.message)]))
+    audit("chat", message=b.message)
+    return StreamingResponse(run_model_stream(s), media_type="application/x-ndjson")
+
+
+@app.post("/confirm_stream")
+def confirm_stream(b: Confirm, x_token: str = Header("")):
+    auth(x_token)
+    s = sessions.get(b.session)
+    if not s or not s["pending"]:
+        raise HTTPException(404, "nothing pending")
+
+    def _gen():
+        parts = list(s.pop("partial", []))
+        for p in s["pending"]:
+            raw = p.get("raw_args", p["args"])
+            if p["id"] in b.approve_ids:
+                yield _ndjson({"type": "cmd", "tool": p["name"], "reason": "Executing approved action", "command": p.get("command", "")})
+                out = tools.execute(p["name"], raw)
+                audit("write", tool=p["name"], args=p["args"], result=out[:500])
+                yield _ndjson({"type": "cmd_done", "tool": p["name"], "command": p.get("command", "")})
+            else:
+                out = "USER DENIED this action."
+                audit("denied", tool=p["name"])
+            parts.append(types.Part.from_function_response(name=p["name"], response={"output": out}))
+        s["pending"] = []
+        s["history"].append(types.Content(role="user", parts=parts))
+        yield from run_model_stream(s)
+
+    return StreamingResponse(_gen(), media_type="application/x-ndjson")
 
 
 @app.post("/confirm")
