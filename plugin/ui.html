@@ -802,13 +802,23 @@ async function show(r) {
   r.pending.forEach(p => {
     const item = document.createElement('div');
     item.className = 'bg-black/70 border border-white/10 rounded-xl p-3 mb-2';
+    const topRow = document.createElement('div');
+    topRow.className = 'flex items-center justify-between gap-2';
     const lbl = document.createElement('label');
     lbl.className = 'flex items-center gap-2.5 cursor-pointer font-semibold text-sm text-white';
     const cb = document.createElement('input');
     cb.type = 'checkbox'; cb.value = p.id; cb.checked = true;
     cb.className = 'accent-[#ef233c] w-4 h-4 rounded shrink-0';
     lbl.append(cb, document.createTextNode(p.name));
-    item.append(lbl);
+
+    const askBtn = document.createElement('button');
+    askBtn.type = 'button';
+    askBtn.title = 'Ask RX AI: What does this command do & what are the risks?';
+    askBtn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 hover:border-[#ef233c]/60 text-[11px] font-medium text-zinc-300 hover:text-white transition-all cursor-pointer shrink-0';
+    askBtn.innerHTML = '<iconify-icon icon="lucide:help-circle" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon><span>Explain / Risks</span>';
+
+    topRow.append(lbl, askBtn);
+    item.append(topRow);
     if (p.args && p.args.reason) {
       const reason = document.createElement('div');
       reason.className = 'text-xs text-zinc-400 mt-1.5';
@@ -819,6 +829,37 @@ async function show(r) {
     cmd.className = 'mt-2 p-2.5 rounded-lg bg-[#050507] border border-white/5 text-red-200 font-mono text-xs overflow-x-auto whitespace-pre-wrap';
     cmd.textContent = '$ ' + (p.command || JSON.stringify(p.args));
     item.append(cmd);
+
+    const expBox = document.createElement('div');
+    expBox.className = 'hidden mt-2.5 p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-zinc-200 bubble';
+    item.append(expBox);
+
+    askBtn.onclick = async () => {
+      if (!expBox.classList.contains('hidden') && expBox.dataset.loaded === '1') {
+        expBox.classList.toggle('hidden');
+        return;
+      }
+      askBtn.disabled = true;
+      expBox.classList.remove('hidden');
+      expBox.innerHTML = '<span class="think-text-shimmer font-manrope font-semibold">Analyzing command impact &amp; risks...</span>';
+      try {
+        const res = await apiReq('explain', 'POST', {
+          name: p.name,
+          command: p.command || JSON.stringify(p.args),
+          reason: (p.args && p.args.reason) || '',
+        });
+        if (res.error) expBox.textContent = 'Error: ' + res.error;
+        else {
+          expBox.innerHTML = renderMd(res.explanation || 'No explanation returned.');
+          expBox.dataset.loaded = '1';
+        }
+      } catch (err) {
+        expBox.textContent = 'Failed to explain: ' + err;
+      } finally {
+        askBtn.disabled = false;
+      }
+    };
+
     box.append(item);
   });
 

@@ -151,6 +151,12 @@ class Transcribe(BaseModel):
     mime_type: str = "audio/webm"
 
 
+class ExplainReq(BaseModel):
+    name: str = ""
+    command: str
+    reason: str = ""
+
+
 @app.get("/settings")
 def get_settings(x_token: str = Header("")):
     auth(x_token)
@@ -234,12 +240,27 @@ def _build_user_parts(message: str, images: list[ImageItem]) -> list[types.Part]
     return parts
 
 
+def _resolve_skipped_pending(s: dict):
+    """If user sends a new message while actions are pending, mark them skipped so 409 never blocks."""
+    if not s.get("pending"):
+        return
+    parts = list(s.pop("partial", []))
+    for p in s["pending"]:
+        parts.append(types.Part.from_function_response(
+            name=p["name"],
+            response={"output": "USER SKIPPED / DID NOT APPROVE this action (moved on to a new question)."},
+        ))
+        audit("skipped", tool=p["name"])
+    s["pending"] = []
+    if parts:
+        s["history"].append(types.Content(role="user", parts=parts))
+
+
 @app.post("/chat")
 def chat(b: Chat, x_token: str = Header("")):
     auth(x_token)
     s = sessions.setdefault(b.session, {"history": [], "pending": []})
-    if s["pending"]:
-        raise HTTPException(409, "resolve pending actions first")
+    _resolve_skipped_pending(s)
     s["history"].append(types.Content(role="user", parts=_build_user_parts(b.message, b.images)))
     audit("chat", message=b.message, image_count=len(b.images))
     return run_model(s)
@@ -317,8 +338,7 @@ def run_model_stream(s):
 def chat_stream(b: Chat, x_token: str = Header("")):
     auth(x_token)
     s = sessions.setdefault(b.session, {"history": [], "pending": []})
-    if s["pending"]:
-        raise HTTPException(409, "resolve pending actions first")
+    _resolve_skipped_pending(s)
     s["history"].append(types.Content(role="user", parts=_build_user_parts(b.message, b.images)))
     audit("chat", message=b.message, image_count=len(b.images))
     return StreamingResponse(run_model_stream(s), media_type="application/x-ndjson")
@@ -377,6 +397,28 @@ def transcribe_audio(b: Transcribe, x_token: str = Header("")):
         return {"text": (r.text or "").strip()}
     except Exception as e:
         raise HTTPException(502, f"Transcription error: {e}")
+
+
+@app.post("/explain")
+def explain_command(b: ExplainReq, x_token: str = Header("")):
+    auth(x_token)
+    client = get_client()
+    prompt = (
+        "You are RX AI (WHM/cPanel server expert). A server admin is deciding whether to approve this command.\n"
+        f"Tool: {b.name}\n"
+        f"Command: {b.command}\n"
+        f"Reason given: {b.reason}\n\n"
+        "Explain concisely in clear Bengali + English technical terms:\n"
+        "1. এই কমান্ডটা কী কাজ করবে (What it does)\n"
+        "2. কী কী পরিবর্তন হতে পারে (Impact)\n"
+        "3. কী রিস্ক আছে বা কী সমস্যা হতে পারে (Risks)\n"
+        "Keep it short, clear, and practical (4-6 bullet points max)."
+    )
+    try:
+        r = client.models.generate_content(model=_current_model(), contents=[prompt])
+        return {"explanation": (r.text or "").strip()}
+    except Exception as e:
+        raise HTTPException(502, f"Explain error: {e}")
 
 
 @app.post("/confirm")

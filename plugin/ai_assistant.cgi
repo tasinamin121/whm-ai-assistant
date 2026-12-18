@@ -10,7 +10,7 @@ qs = urllib.parse.parse_qs(os.environ.get("QUERY_STRING", ""))
 api = qs.get("api", [""])[0]
 
 if api:
-    if api not in ("chat", "confirm", "chat_stream", "confirm_stream", "transcribe", "settings", "update"):
+    if api not in ("chat", "confirm", "chat_stream", "confirm_stream", "transcribe", "explain", "settings", "update"):
         print("Status: 400\r\n\r\n"); sys.exit()
     method = os.environ.get("REQUEST_METHOD", "GET")
     body = None
