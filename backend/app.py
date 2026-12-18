@@ -125,9 +125,15 @@ def run_model(s):
     return {"reply": "Stopped: too many tool steps.", "pending": []}
 
 
+class ImageItem(BaseModel):
+    data_b64: str
+    mime_type: str = "image/png"
+
+
 class Chat(BaseModel):
     session: str
-    message: str
+    message: str = ""
+    images: list[ImageItem] = []
 
 
 class Confirm(BaseModel):
@@ -205,14 +211,37 @@ def update_from_git(x_token: str = Header("")):
     return {"ok": True, "output": (res.stdout + "\n" + res.stderr).strip()}
 
 
+def _build_user_parts(message: str, images: list[ImageItem]) -> list[types.Part]:
+    parts: list[types.Part] = []
+    text = (message or "").strip()
+    if text:
+        parts.append(types.Part(text=text))
+    elif images:
+        parts.append(types.Part(text="Analyze the attached image(s) and help accordingly."))
+    for img in images[:5]:
+        try:
+            raw = base64.b64decode(img.data_b64)
+        except Exception:
+            raise HTTPException(400, "Invalid base64 image")
+        if not raw or len(raw) > 10 * 1024 * 1024:
+            raise HTTPException(400, "Image is empty or too large (max 10MB)")
+        mime = (img.mime_type or "image/png").split(";")[0].strip()
+        if mime not in ("image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"):
+            mime = "image/png"
+        parts.append(types.Part.from_bytes(data=raw, mime_type=mime))
+    if not parts:
+        raise HTTPException(400, "Message or image is required")
+    return parts
+
+
 @app.post("/chat")
 def chat(b: Chat, x_token: str = Header("")):
     auth(x_token)
     s = sessions.setdefault(b.session, {"history": [], "pending": []})
     if s["pending"]:
         raise HTTPException(409, "resolve pending actions first")
-    s["history"].append(types.Content(role="user", parts=[types.Part(text=b.message)]))
-    audit("chat", message=b.message)
+    s["history"].append(types.Content(role="user", parts=_build_user_parts(b.message, b.images)))
+    audit("chat", message=b.message, image_count=len(b.images))
     return run_model(s)
 
 
@@ -290,8 +319,8 @@ def chat_stream(b: Chat, x_token: str = Header("")):
     s = sessions.setdefault(b.session, {"history": [], "pending": []})
     if s["pending"]:
         raise HTTPException(409, "resolve pending actions first")
-    s["history"].append(types.Content(role="user", parts=[types.Part(text=b.message)]))
-    audit("chat", message=b.message)
+    s["history"].append(types.Content(role="user", parts=_build_user_parts(b.message, b.images)))
+    audit("chat", message=b.message, image_count=len(b.images))
     return StreamingResponse(run_model_stream(s), media_type="application/x-ndjson")
 
 

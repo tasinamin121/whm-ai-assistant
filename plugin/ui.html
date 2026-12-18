@@ -334,9 +334,16 @@
             </button>
           </div>
 
+          <!-- Image Attachment Preview Strip -->
+          <div id="img-preview" class="hidden flex gap-2 flex-wrap px-2"></div>
+
           <!-- Composer -->
           <form id="f" class="flex items-center gap-2 bg-black/75 backdrop-blur-xl border border-white/10 focus-within:border-[#ef233c]/70 rounded-full p-1.5 pl-4 sm:pl-5 transition-all shadow-2xl">
+            <input id="img-input" type="file" accept="image/*" multiple class="hidden">
             <input id="m" placeholder="Ask RX AI anything..." autocomplete="off" class="flex-1 min-w-0 bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none">
+            <button type="button" id="btn-img" title="Upload image / screenshot" class="shrink-0 w-9 h-9 rounded-full bg-white/5 border border-white/10 hover:border-[#ef233c]/60 text-zinc-300 hover:text-white inline-flex items-center justify-center transition-all cursor-pointer">
+              <iconify-icon icon="lucide:image-plus" class="w-4 h-4"></iconify-icon>
+            </button>
             <button type="button" id="btn-mic" title="Voice input (Bengali / English)" class="shrink-0 w-9 h-9 rounded-full bg-white/5 border border-white/10 hover:border-[#ef233c]/60 text-zinc-300 hover:text-white inline-flex items-center justify-center transition-all cursor-pointer">
               <iconify-icon icon="lucide:mic" class="w-4 h-4"></iconify-icon>
             </button>
@@ -471,7 +478,7 @@ function renderMd(text) {
   return h;
 }
 
-function renderBubble(who, text, isHtml = false) {
+function renderBubble(who, text, isHtml = false, images = []) {
   const isUser = who === 'You';
   const wrap = document.createElement('div');
   wrap.className = 'animate-fade-up flex flex-col max-w-[92%] sm:max-w-[82%] ' + (isUser ? 'self-end items-end' : 'self-start items-start');
@@ -490,8 +497,26 @@ function renderBubble(who, text, isHtml = false) {
       ? 'bg-gradient-to-br from-[#ef233c] to-[#9b1122] text-white rounded-2xl rounded-br-sm shadow-[0_0_24px_rgba(239,35,60,0.2)]'
       : 'bg-zinc-900/75 backdrop-blur-md border border-white/10 text-zinc-200 rounded-2xl rounded-bl-sm'
   );
-  if (isUser) bubble.textContent = text;
-  else bubble.innerHTML = isHtml ? text : renderMd(text);
+  if (images && images.length) {
+    const grid = document.createElement('div');
+    grid.className = 'flex flex-wrap gap-2 ' + (text ? 'mb-2' : '');
+    images.forEach(img => {
+      const im = document.createElement('img');
+      im.src = img.dataUrl || ('data:' + (img.mime_type || 'image/png') + ';base64,' + img.data_b64);
+      im.className = 'max-h-48 max-w-full rounded-xl border border-white/20 object-contain bg-black/30';
+      grid.append(im);
+    });
+    bubble.append(grid);
+  }
+  if (isUser) {
+    if (text) {
+      const span = document.createElement('div');
+      span.textContent = text;
+      bubble.append(span);
+    }
+  } else {
+    bubble.innerHTML = isHtml ? text : renderMd(text);
+  }
 
   wrap.append(label, bubble);
   logInner.append(wrap);
@@ -499,14 +524,16 @@ function renderBubble(who, text, isHtml = false) {
   return wrap;
 }
 
-function add(who, text, isHtml = false, persist = true) {
-  const wrap = renderBubble(who, text, isHtml);
+function add(who, text, isHtml = false, persist = true, images = []) {
+  const wrap = renderBubble(who, text, isHtml, images);
   if (persist) {
     const c = getChat();
     if (c) {
-      c.messages.push({who, text, isHtml});
+      const lightImgs = (images || []).map(i => ({mime_type: i.mime_type, data_b64: i.data_b64}));
+      c.messages.push({who, text, isHtml, images: lightImgs});
       if (who === 'You' && (!c.title || c.title === 'New Chat')) {
-        c.title = text.length > 34 ? text.slice(0, 34) + '…' : text;
+        const tTitle = text || (images.length ? 'Image analysis' : 'New Chat');
+        c.title = tTitle.length > 34 ? tTitle.slice(0, 34) + '…' : tTitle;
       }
       c.updatedAt = Date.now();
       chats = [c, ...chats.filter(x => x.id !== c.id)];
@@ -669,7 +696,7 @@ function loadChat(id) {
   sid = c.id;
   logInner.innerHTML = '';
   pend.innerHTML = '';
-  c.messages.forEach(m => renderBubble(m.who, m.text, m.isHtml));
+  c.messages.forEach(m => renderBubble(m.who, m.text, m.isHtml, m.images || []));
   renderSidebar();
   closeSidebar();
 }
@@ -827,16 +854,89 @@ async function show(r) {
   log.scrollTop = log.scrollHeight;
 }
 
+// Image Attachment & Paste Support
+const imgInput = document.getElementById('img-input');
+const imgBtn = document.getElementById('btn-img');
+const imgPreview = document.getElementById('img-preview');
+let pendingImages = [];
+
+function renderImgPreview() {
+  imgPreview.innerHTML = '';
+  if (!pendingImages.length) {
+    imgPreview.classList.add('hidden');
+    return;
+  }
+  imgPreview.classList.remove('hidden');
+  pendingImages.forEach((img, idx) => {
+    const card = document.createElement('div');
+    card.className = 'relative group rounded-xl overflow-hidden border border-white/20 bg-black/70 w-16 h-16 shrink-0';
+    const im = document.createElement('img');
+    im.src = img.dataUrl;
+    im.className = 'w-full h-full object-cover';
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/80 text-white hover:bg-[#ef233c] flex items-center justify-center text-[10px] cursor-pointer';
+    rm.innerHTML = '<iconify-icon icon="lucide:x" class="w-3 h-3"></iconify-icon>';
+    rm.onclick = () => { pendingImages.splice(idx, 1); renderImgPreview(); };
+    card.append(im, rm);
+    imgPreview.append(card);
+  });
+}
+
+function addImageFiles(files) {
+  [...files].slice(0, 5 - pendingImages.length).forEach(file => {
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        const maxDim = 1600;
+        let w = image.width, h = image.height;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * ratio); h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(image, 0, 0, w, h);
+        const mime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+        const dataUrl = canvas.toDataURL(mime, 0.86);
+        pendingImages.push({dataUrl, data_b64: dataUrl.split(',')[1], mime_type: mime});
+        renderImgPreview();
+      };
+      image.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+imgBtn.onclick = () => imgInput.click();
+imgInput.onchange = () => { addImageFiles(imgInput.files); imgInput.value = ''; };
+inputEl.addEventListener('paste', e => {
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  const imgs = [...items].filter(it => it.type.startsWith('image/')).map(it => it.getAsFile()).filter(Boolean);
+  if (imgs.length) { e.preventDefault(); addImageFiles(imgs); }
+});
+
 document.getElementById('f').onsubmit = async e => {
   e.preventDefault();
   const t = inputEl.value.trim();
-  if (!t) return;
+  const imgs = pendingImages.slice();
+  if (!t && !imgs.length) return;
   inputEl.value = '';
-  add('You', t);
+  pendingImages = [];
+  renderImgPreview();
+  add('You', t, false, true, imgs);
   sendBtn.disabled = true;
   const wait = startThinking('Analyzing request...');
   try {
-    const res = await streamReq('chat_stream', {session: sid, message: t}, wait);
+    const payload = {
+      session: sid,
+      message: t,
+      images: imgs.map(i => ({data_b64: i.data_b64, mime_type: i.mime_type})),
+    };
+    const res = await streamReq('chat_stream', payload, wait);
     stopThinking(wait);
     await show(res);
   } catch (err) {
