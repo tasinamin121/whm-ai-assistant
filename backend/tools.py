@@ -47,7 +47,9 @@ def run_ssh(cmd: str, timeout=60) -> str:
     try:
         _, out, err = c.exec_command(cmd, timeout=timeout)
         data = (out.read() + err.read()).decode(errors="replace")
-        return data[-8000:]  # cap output sent to the model
+        if len(data) > 8000:
+            return "[TRUNCATED: output exceeded 8000 chars; use a narrower search/filter]\n" + data[-8000:]
+        return data
     finally:
         c.close()
 
@@ -67,9 +69,26 @@ def _grep(a):
     return cmd
 
 
+def _list_accts(a):
+    if a.get("search"):
+        st = a.get("searchtype", "domain")
+        if st not in ("domain", "user", "owner", "package", "ip"):
+            st = "domain"
+        return _whm("listaccts", searchtype=st, search=a["search"])
+    return _whm("listaccts")
+
+
+def _domain_owner(a):
+    dom = _v(_DOMAIN, a["domain"].lower(), "domain")
+    return (f"u=$(/scripts/whoowns {shlex.quote(dom)}); "
+            f"if [ -n \"$u\" ]; then echo \"whoowns=$u\"; whmapi1 accountsummary user=\"$u\" --output=json; "
+            f"else echo 'NOT_FOUND_IN_WHOOWNS'; whmapi1 listaccts searchtype=domain search={shlex.quote(dom)} --output=json; fi")
+
+
 TOOLS = {
     # ---------- READ ----------
-    "list_accounts": (False, lambda a: _whm("listaccts")),
+    "list_accounts": (False, _list_accts),
+    "find_domain_owner": (False, _domain_owner),
     "disk_usage": (False, lambda a: "df -h; echo; df -i"),
     "load_and_memory": (False, lambda a: "uptime; free -m; ps aux --sort=-%cpu | head -n 11"),
     "service_status": (False, lambda a: _whm("servicestatus")),
@@ -129,7 +148,10 @@ def _decl(name, desc, props, required):
 _acct = {"username": "cPanel username (lowercase, <=16 chars)", "domain": "primary domain",
          "password": "strong password, 12+ chars", "package": "WHM package name", "email": "contact email"}
 DECLARATIONS = [
-    _decl("list_accounts", "List all cPanel accounts.", {}, []),
+    _decl("list_accounts", "List or search cPanel accounts. Always pass search when looking for a specific domain/user/owner on large servers.",
+          {"search": "optional search string (e.g. domain or username)", "searchtype": "optional: domain, user, owner, package, or ip"}, []),
+    _decl("find_domain_owner", "Find the cPanel account, owner/reseller, and summary for any domain (primary, addon, parked, or subdomain).",
+          {"domain": "domain name to look up"}, ["domain"]),
     _decl("disk_usage", "Disk and inode usage.", {}, []),
     _decl("load_and_memory", "Load average, memory, top CPU processes.", {}, []),
     _decl("service_status", "Status of WHM services.", {}, []),

@@ -47,7 +47,7 @@ const sid = Math.random().toString(36).slice(2),
       btnUpdate = document.getElementById('btn-update-git');
 
 const add = (who, t) => {
-  const d = document.createElement('div'); d.style.margin = '8px 0';
+  const d = document.createElement('div'); d.style.cssText = 'margin:8px 0;white-space:pre-wrap';
   const b = document.createElement('b'); b.textContent = who + ': ';
   d.append(b, document.createTextNode(t)); log.append(d); log.scrollTop = 1e9;
 };
