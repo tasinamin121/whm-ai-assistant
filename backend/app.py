@@ -141,6 +141,12 @@ def _oai_call(provider: str, model: str, messages: list[dict], use_tools: bool =
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             err_body = e.read().decode(errors="replace")
+            if e.code == 400 and use_tools and "tool calling is not supported" in err_body.lower():
+                payload.pop("tools", None)
+                payload.pop("tool_choice", None)
+                data = json.dumps(payload).encode("utf-8")
+                use_tools = False
+                continue
             if attempt < 2 and e.code in (429, 502, 503):
                 time.sleep(1.5 * (attempt + 1))
                 continue
@@ -289,7 +295,9 @@ def list_provider_models(provider: str = "", x_token: str = Header("")):
                 items = json.loads(resp.read().decode("utf-8")).get("data", [])
             ids = sorted(m["id"] for m in items if isinstance(m, dict) and m.get("id"))
             if prov == "groq":
-                ids = [i for i in ids if not any(x in i for x in ("whisper", "orpheus", "guard"))]
+                ids = [i for i in ids if not any(x in i for x in ("whisper", "orpheus", "guard", "allam"))]
+                preferred = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
+                ids = [m for m in preferred if m in ids] + [m for m in ids if m not in preferred]
             elif prov == "openrouter":
                 free_ids = [i for i in ids if i.endswith(":free")]
                 if free_ids:
