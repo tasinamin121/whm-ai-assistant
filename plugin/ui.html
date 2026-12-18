@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>RX AI</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
@@ -23,6 +23,10 @@
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     font-size: 14px;
     line-height: 1.5;
+  }
+  .app-height {
+    height: 100vh;
+    height: 100dvh;
   }
   .font-manrope { font-family: 'Manrope', sans-serif; }
   .font-inter { font-family: 'Inter', sans-serif; }
@@ -97,24 +101,13 @@
   .stars-1 { box-shadow: 234px 124px #fff, 654px 345px #fff, 876px 12px #fff, 1200px 800px #fff, 400px 1500px #fff, 1800px 200px #fff, 100px 1000px #fff, 900px 1900px #fff, 500px 600px #fff, 1400px 100px #fff, 300px 400px #fff, 1600px 1200px #fff; }
   .stars-2 { box-shadow: 123px 456px #fff, 789px 234px #fff, 456px 890px #fff, 1100px 300px #fff, 200px 1200px #fff, 1500px 500px #fff, 600px 1700px #fff, 1300px 900px #fff; }
 
-  .gradient-blur {
-    position: fixed;
-    z-index: 20;
-    inset: 0 0 auto 0;
-    height: 90px;
-    pointer-events: none;
-    background: linear-gradient(to bottom, rgba(0,0,0,0.85), transparent);
-    backdrop-filter: blur(8px);
-    mask-image: linear-gradient(to bottom, black, transparent);
-  }
-
   /* Shiny CTA Button */
   .shiny-cta {
     --gradient-angle: 0deg;
     position: relative;
     overflow: hidden;
     border-radius: 9999px;
-    padding: 0.625rem 1.4rem;
+    padding: 0.55rem 1.25rem;
     background: linear-gradient(#000000, #000000) padding-box,
       conic-gradient(from var(--gradient-angle), transparent 0%, #ef233c 5%, #ef233c 15%, #ef233c 30%, transparent 40%, transparent 100%) border-box;
     border: 2px solid transparent;
@@ -135,14 +128,16 @@
   .shiny-cta:active { transform: scale(0.97); }
   .shiny-cta:disabled { opacity: 0.5; cursor: not-allowed; }
 
-  /* Custom Scrollbar */
-  .chat-scroll::-webkit-scrollbar { width: 6px; }
+  /* Custom Scrollbars */
+  .chat-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
   .chat-scroll::-webkit-scrollbar-track { background: transparent; }
   .chat-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 999px; }
   .chat-scroll::-webkit-scrollbar-thumb:hover { background: rgba(239,35,60,0.5); }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
   /* Markdown inside bubbles */
-  .bubble { word-break: break-word; }
+  .bubble { word-break: break-word; overflow-wrap: anywhere; }
   .bubble h3, .bubble h4 {
     margin: 10px 0 4px;
     font-family: 'Manrope', sans-serif;
@@ -159,15 +154,16 @@
     padding: 1px 6px;
     border-radius: 5px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 12.5px;
+    font-size: 12px;
     color: #fda4af;
   }
   .bubble pre {
     background: #050507;
     border: 1px solid rgba(255, 255, 255, 0.1);
-    padding: 12px;
+    padding: 10px 12px;
     border-radius: 10px;
     overflow-x: auto;
+    max-width: 100%;
     margin: 8px 0;
   }
   .bubble pre code {
@@ -189,141 +185,169 @@
     <div class="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(circle_at_center,black_40%,transparent_80%)]"></div>
   </div>
 
-  <!-- Top Blur -->
-  <div class="gradient-blur"></div>
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebar-backdrop" class="hidden fixed inset-0 z-30 bg-black/75 backdrop-blur-sm md:hidden"></div>
 
-  <!-- App Shell -->
-  <div class="relative z-10 h-screen max-w-7xl mx-auto px-3 sm:px-4 pt-4 pb-4 flex flex-col gap-3">
+  <!-- Full-Screen App Shell (Left Sidebar + Right Main Area) -->
+  <div class="relative z-10 app-height w-full flex overflow-hidden">
 
-    <!-- Floating Pill Navbar -->
-    <header class="shrink-0">
-      <nav class="flex items-center justify-between gap-3 bg-black/60 backdrop-blur-xl border border-white/10 rounded-full px-4 sm:px-5 py-2.5 shadow-2xl">
-        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          <button type="button" id="btn-sidebar-toggle" title="Toggle Conversations" class="md:hidden inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/5 border border-white/10 text-zinc-300 hover:text-white cursor-pointer">
-            <iconify-icon icon="lucide:panel-left" class="w-4 h-4"></iconify-icon>
-          </button>
-          <div class="w-4 h-4 bg-[#ef233c] rounded-sm rotate-45 shrink-0 shadow-[0_0_12px_rgba(239,35,60,0.7)]"></div>
-          <div class="flex items-baseline gap-2 truncate">
-            <span class="text-base md:text-lg font-bold font-manrope tracking-tight text-white">RX <span class="text-[#ef233c]">AI</span></span>
-            <span class="hidden sm:inline text-[11px] text-zinc-500 font-medium">WHM</span>
-          </div>
+    <!-- Left Sidebar: Pinned to Screen Left Edge -->
+    <aside id="sidebar" class="-translate-x-full md:translate-x-0 fixed md:static inset-y-0 left-0 z-40 w-72 shrink-0 h-full flex flex-col bg-black/85 md:bg-black/65 backdrop-blur-2xl border-r border-white/10 transition-transform duration-200 ease-out">
+      <!-- Sidebar Brand Header -->
+      <div class="shrink-0 flex items-center justify-between px-4 py-3.5 border-b border-white/10">
+        <div class="flex items-center gap-2.5">
+          <div class="w-4 h-4 bg-[#ef233c] rounded-sm rotate-45 shrink-0 shadow-[0_0_14px_rgba(239,35,60,0.8)]"></div>
+          <span class="text-lg font-bold font-manrope tracking-tight text-white">RX <span class="text-[#ef233c]">AI</span></span>
+          <span class="text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-400">WHM</span>
         </div>
-
-        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
-          <!-- Status Pill -->
-          <div id="key-badge-wrap" class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 backdrop-blur-md">
-            <span class="relative flex h-2 w-2">
-              <span id="key-dot-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-              <span id="key-dot" class="relative inline-flex rounded-full h-2 w-2 bg-[#ef233c]"></span>
-            </span>
-            <span id="key-badge" class="text-[11px] font-medium text-zinc-300 font-manrope tracking-wide">Checking...</span>
-          </div>
-
-          <!-- New Chat -->
-          <button type="button" id="btn-new" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-zinc-300 hover:text-white hover:border-white/25 transition-all cursor-pointer">
-            <iconify-icon icon="lucide:plus" class="w-3.5 h-3.5"></iconify-icon>
-            <span class="hidden sm:inline">New Chat</span>
-          </button>
-
-          <!-- Settings (Animated Conic Border) -->
-          <button type="button" id="btn-settings" class="group relative inline-flex items-center justify-center overflow-hidden rounded-full bg-white/5 px-4 py-1.5 transition-transform active:scale-95 cursor-pointer">
-            <span class="absolute inset-0 border border-white/10 rounded-full"></span>
-            <span class="absolute inset-[-100%] animate-[spin_3s_linear_infinite] bg-[conic-gradient(from_90deg_at_50%_50%,transparent_0%,transparent_75%,#ef233c_100%)] opacity-0 group-hover:opacity-100 transition-opacity"></span>
-            <span class="absolute inset-[1px] rounded-full bg-black"></span>
-            <span class="relative z-10 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white">
-              <iconify-icon icon="lucide:sliders-horizontal" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon>
-              <span>Settings</span>
-            </span>
-          </button>
-        </div>
-      </nav>
-    </header>
-
-    <!-- Collapsible Settings Panel -->
-    <section id="settings-panel" style="display:none" class="shrink-0 relative overflow-hidden bg-black/80 backdrop-blur-xl border border-white/10 rounded-2xl p-5 shadow-2xl animate-fade-up">
-      <div class="absolute inset-0 opacity-20 pointer-events-none" style="background: radial-gradient(circle at top right, #ef233c, transparent 60%);"></div>
-      <div class="relative z-10 flex flex-wrap gap-3 items-end">
-        <div class="flex-[2] min-w-[240px]">
-          <label class="block text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5 font-manrope">Gemini API Key</label>
-          <input id="api-key" type="password" placeholder="Enter Google AI Studio API key (AIza...)" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#ef233c] transition-all">
-        </div>
-        <div class="flex-1 min-w-[190px]">
-          <label class="block text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5 font-manrope">Model</label>
-          <input id="model" list="model-list" value="gemini-3.5-flash-lite" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#ef233c] transition-all">
-          <datalist id="model-list">
-            <option value="gemini-3.5-flash-lite">
-            <option value="gemini-3.5-flash">
-            <option value="gemini-3.5-pro">
-          </datalist>
-        </div>
-        <button type="button" id="btn-save-settings" class="px-5 py-2.5 rounded-xl bg-[#ef233c] hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-[0_0_20px_rgba(239,35,60,0.3)]">
-          Save
-        </button>
-        <button type="button" id="btn-update-git" style="display:none" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 text-xs font-semibold hover:text-white hover:bg-zinc-800 transition-all cursor-pointer">
-          <iconify-icon icon="lucide:github" class="w-4 h-4"></iconify-icon>
-          Update from GitHub
+        <button type="button" id="btn-sidebar-close" title="Close sidebar" class="md:hidden inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/5 border border-white/10 text-zinc-400 hover:text-white cursor-pointer">
+          <iconify-icon icon="lucide:x" class="w-4 h-4"></iconify-icon>
         </button>
       </div>
-      <div id="settings-msg" class="relative z-10 mt-2.5 text-xs text-zinc-400"></div>
-    </section>
 
-    <!-- Main Workspace: Left Sidebar + Chat Area -->
-    <div class="flex-1 min-h-0 flex gap-3 relative">
+      <!-- New Chat Primary Action -->
+      <div class="shrink-0 p-3">
+        <button type="button" id="btn-sidebar-new" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#ef233c]/20 to-red-950/30 border border-[#ef233c]/40 hover:border-[#ef233c] text-xs font-bold uppercase tracking-wider text-white transition-all cursor-pointer shadow-[0_0_20px_rgba(239,35,60,0.12)]">
+          <iconify-icon icon="lucide:plus" class="w-4 h-4 text-[#ef233c]"></iconify-icon>
+          <span>New Chat</span>
+        </button>
+      </div>
 
-      <!-- Left Sidebar (Previous Conversations) -->
-      <aside id="sidebar" class="hidden md:flex flex-col w-64 lg:w-72 shrink-0 bg-black/65 backdrop-blur-xl border border-white/10 rounded-2xl p-3 shadow-2xl z-30 md:static absolute inset-y-0 left-0">
-        <div class="flex items-center justify-between px-2 pb-3 mb-2 border-b border-white/10">
-          <div class="flex items-center gap-2">
-            <iconify-icon icon="lucide:messages-square" class="w-4 h-4 text-[#ef233c]"></iconify-icon>
-            <span class="text-xs font-bold uppercase tracking-widest text-zinc-300 font-manrope">History</span>
-          </div>
-          <button type="button" id="btn-sidebar-new" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-semibold text-zinc-300 hover:text-white hover:border-[#ef233c]/60 transition-all cursor-pointer">
-            <iconify-icon icon="lucide:plus" class="w-3 h-3 text-[#ef233c]"></iconify-icon> New
-          </button>
-        </div>
-        <div id="chat-list" class="chat-scroll flex-1 overflow-y-auto flex flex-col gap-1.5 pr-0.5"></div>
-      </aside>
+      <!-- History Label -->
+      <div class="shrink-0 px-4 pb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-zinc-500 font-manrope">
+        <iconify-icon icon="lucide:history" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon>
+        <span>Conversations</span>
+      </div>
 
-      <!-- Right Main Column -->
-      <div class="flex-1 min-w-0 flex flex-col gap-3">
-        <!-- Chat Log -->
-        <main id="log" class="chat-scroll flex-1 overflow-y-auto bg-black/50 backdrop-blur-xl border border-white/10 rounded-2xl p-4 sm:p-6 flex flex-col gap-4 shadow-2xl"></main>
+      <!-- Scrollable Conversation List -->
+      <div id="chat-list" class="chat-scroll flex-1 overflow-y-auto px-3 pb-3 flex flex-col gap-1.5"></div>
+    </aside>
 
-        <!-- Pending Permission Card Container -->
-        <div id="pending" class="shrink-0"></div>
+    <!-- Right Main Workspace -->
+    <div class="flex-1 min-w-0 h-full flex flex-col">
 
-        <!-- Quick Action Chips -->
-        <div class="shrink-0 flex gap-2 flex-wrap">
-          <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check server health status (load, memory, disk, services)">
-            <iconify-icon icon="lucide:activity" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Server Health
-          </button>
-          <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check disk and inode usage">
-            <iconify-icon icon="lucide:hard-drive" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Disk &amp; Inodes
-          </button>
-          <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check mail queue count">
-            <iconify-icon icon="lucide:mail" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Mail Queue
-          </button>
-          <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check status of all WHM services">
-            <iconify-icon icon="lucide:server" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Services Status
-          </button>
-          <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Find owner of domain ">
-            <iconify-icon icon="lucide:globe" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Find Domain Owner
-          </button>
-        </div>
-
-        <!-- Composer -->
-        <form id="f" class="shrink-0 flex items-center gap-2 bg-black/70 backdrop-blur-xl border border-white/10 focus-within:border-[#ef233c]/70 rounded-full p-1.5 pl-5 transition-all shadow-2xl">
-          <input id="m" placeholder="Ask anything... e.g. Check why Apache is slow, or create a reseller account" autocomplete="off" class="flex-1 bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none">
-          <button type="submit" id="btn-send" class="shiny-cta group shrink-0">
-            <span class="relative z-10 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white">
-              Send <iconify-icon icon="lucide:arrow-right" class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5"></iconify-icon>
+      <!-- Top Bar -->
+      <header class="shrink-0 px-3 sm:px-6 pt-3 pb-2">
+        <nav class="max-w-4xl mx-auto flex items-center justify-between gap-2 bg-black/60 backdrop-blur-xl border border-white/10 rounded-full px-3 sm:px-5 py-2 shadow-2xl">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <button type="button" id="btn-sidebar-toggle" title="Conversations" class="md:hidden inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/5 border border-white/10 text-zinc-300 hover:text-white cursor-pointer shrink-0">
+              <iconify-icon icon="lucide:panel-left" class="w-4 h-4"></iconify-icon>
+            </button>
+            <div class="flex md:hidden items-center gap-2 truncate">
+              <div class="w-3.5 h-3.5 bg-[#ef233c] rounded-sm rotate-45 shrink-0 shadow-[0_0_10px_rgba(239,35,60,0.7)]"></div>
+              <span class="text-sm font-bold font-manrope tracking-tight text-white">RX <span class="text-[#ef233c]">AI</span></span>
+            </div>
+            <span class="hidden md:inline-flex items-center gap-1.5 text-xs text-zinc-400 font-manrope">
+              <iconify-icon icon="lucide:terminal" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon>
+              <span>Server Automation Console</span>
             </span>
-          </button>
-        </form>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <!-- Status Pill -->
+            <div id="key-badge-wrap" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-white/5 border border-white/10 backdrop-blur-md">
+              <span class="relative flex h-2 w-2 shrink-0">
+                <span id="key-dot-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                <span id="key-dot" class="relative inline-flex rounded-full h-2 w-2 bg-[#ef233c]"></span>
+              </span>
+              <span id="key-badge" class="hidden sm:inline text-[11px] font-medium text-zinc-300 font-manrope tracking-wide">Checking...</span>
+            </div>
+
+            <!-- New Chat -->
+            <button type="button" id="btn-new" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-zinc-300 hover:text-white hover:border-white/25 transition-all cursor-pointer">
+              <iconify-icon icon="lucide:plus" class="w-3.5 h-3.5"></iconify-icon>
+              <span class="hidden sm:inline">New Chat</span>
+            </button>
+
+            <!-- Settings (Animated Conic Border) -->
+            <button type="button" id="btn-settings" class="group relative inline-flex items-center justify-center overflow-hidden rounded-full bg-white/5 px-3 sm:px-4 py-1.5 transition-transform active:scale-95 cursor-pointer">
+              <span class="absolute inset-0 border border-white/10 rounded-full"></span>
+              <span class="absolute inset-[-100%] animate-[spin_3s_linear_infinite] bg-[conic-gradient(from_90deg_at_50%_50%,transparent_0%,transparent_75%,#ef233c_100%)] opacity-0 group-hover:opacity-100 transition-opacity"></span>
+              <span class="absolute inset-[1px] rounded-full bg-black"></span>
+              <span class="relative z-10 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white">
+                <iconify-icon icon="lucide:sliders-horizontal" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon>
+                <span class="hidden sm:inline">Settings</span>
+              </span>
+            </button>
+          </div>
+        </nav>
+      </header>
+
+      <!-- Collapsible Settings Panel -->
+      <section id="settings-panel" style="display:none" class="shrink-0 px-3 sm:px-6 pb-2">
+        <div class="max-w-4xl mx-auto relative overflow-hidden bg-black/85 backdrop-blur-xl border border-white/10 rounded-2xl p-4 sm:p-5 shadow-2xl animate-fade-up">
+          <div class="absolute inset-0 opacity-20 pointer-events-none" style="background: radial-gradient(circle at top right, #ef233c, transparent 60%);"></div>
+          <div class="relative z-10 flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:items-end">
+            <div class="w-full sm:flex-[2] sm:min-w-[220px]">
+              <label class="block text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5 font-manrope">Gemini API Key</label>
+              <input id="api-key" type="password" placeholder="Enter Google AI Studio API key (AIza...)" class="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#ef233c] transition-all">
+            </div>
+            <div class="w-full sm:flex-1 sm:min-w-[180px]">
+              <label class="block text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5 font-manrope">Model</label>
+              <input id="model" list="model-list" value="gemini-3.5-flash-lite" class="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#ef233c] transition-all">
+              <datalist id="model-list">
+                <option value="gemini-3.5-flash-lite">
+                <option value="gemini-3.5-flash">
+                <option value="gemini-3.5-pro">
+              </datalist>
+            </div>
+            <div class="flex gap-2 w-full sm:w-auto">
+              <button type="button" id="btn-save-settings" class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-[#ef233c] hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-[0_0_20px_rgba(239,35,60,0.3)]">
+                Save
+              </button>
+              <button type="button" id="btn-update-git" style="display:none" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 text-xs font-semibold hover:text-white hover:bg-zinc-800 transition-all cursor-pointer">
+                <iconify-icon icon="lucide:github" class="w-4 h-4"></iconify-icon>
+                <span>Update</span>
+              </button>
+            </div>
+          </div>
+          <div id="settings-msg" class="relative z-10 mt-2.5 text-xs text-zinc-400"></div>
+        </div>
+      </section>
+
+      <!-- Scrollable Chat Area -->
+      <main id="log" class="chat-scroll flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-2">
+        <div id="log-inner" class="max-w-4xl mx-auto flex flex-col gap-4 pb-2"></div>
+      </main>
+
+      <!-- Bottom Controls (Pending + Chips + Composer) -->
+      <div class="shrink-0 px-3 sm:px-6 pt-1 pb-3 sm:pb-4">
+        <div class="max-w-4xl mx-auto flex flex-col gap-2.5">
+          <div id="pending"></div>
+
+          <!-- Quick Action Chips (horizontally scrollable on mobile) -->
+          <div class="flex gap-2 flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
+            <button type="button" class="chip shrink-0 inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check server health status (load, memory, disk, services)">
+              <iconify-icon icon="lucide:activity" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Server Health
+            </button>
+            <button type="button" class="chip shrink-0 inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check disk and inode usage">
+              <iconify-icon icon="lucide:hard-drive" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Disk &amp; Inodes
+            </button>
+            <button type="button" class="chip shrink-0 inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check mail queue count">
+              <iconify-icon icon="lucide:mail" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Mail Queue
+            </button>
+            <button type="button" class="chip shrink-0 inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check status of all WHM services">
+              <iconify-icon icon="lucide:server" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Services Status
+            </button>
+            <button type="button" class="chip shrink-0 inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Find owner of domain ">
+              <iconify-icon icon="lucide:globe" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Find Domain Owner
+            </button>
+          </div>
+
+          <!-- Composer -->
+          <form id="f" class="flex items-center gap-2 bg-black/75 backdrop-blur-xl border border-white/10 focus-within:border-[#ef233c]/70 rounded-full p-1.5 pl-4 sm:pl-5 transition-all shadow-2xl">
+            <input id="m" placeholder="Ask RX AI anything..." autocomplete="off" class="flex-1 min-w-0 bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none">
+            <button type="submit" id="btn-send" class="shiny-cta group shrink-0">
+              <span class="relative z-10 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white">
+                <span>Send</span>
+                <iconify-icon icon="lucide:arrow-right" class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5"></iconify-icon>
+              </span>
+            </button>
+          </form>
+        </div>
       </div>
 
     </div>
-
   </div>
 
 <script>
@@ -336,8 +360,10 @@ let sid = '';
 let thinkingSid = null;
 
 const log = document.getElementById('log'),
+      logInner = document.getElementById('log-inner'),
       pend = document.getElementById('pending'),
       sidebar = document.getElementById('sidebar'),
+      backdrop = document.getElementById('sidebar-backdrop'),
       chatList = document.getElementById('chat-list'),
       panel = document.getElementById('settings-panel'),
       badge = document.getElementById('key-badge'),
@@ -353,6 +379,15 @@ const log = document.getElementById('log'),
 
 const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
+function openSidebar() {
+  sidebar.classList.remove('-translate-x-full');
+  backdrop.classList.remove('hidden');
+}
+function closeSidebar() {
+  sidebar.classList.add('-translate-x-full');
+  backdrop.classList.add('hidden');
+}
+
 function saveChats() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(chats.slice(0, 40))); } catch {}
 }
@@ -363,8 +398,7 @@ function getChat(id = sid) {
 
 function fmtTime(ts) {
   if (!ts) return '';
-  const d = new Date(ts);
-  return d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  return new Date(ts).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 }
 
 function renderSidebar() {
@@ -380,9 +414,9 @@ function renderSidebar() {
     const active = c.id === sid;
     const isThinking = thinkingSid === c.id;
     const row = document.createElement('div');
-    row.className = 'group flex items-center gap-2 px-3 py-2.5 rounded-xl border transition-all cursor-pointer ' + (
+    row.className = 'group flex items-center gap-2.5 px-3 py-2.5 rounded-xl border transition-all cursor-pointer ' + (
       active
-        ? 'bg-[#ef233c]/10 border-[#ef233c]/40 text-white shadow-[0_0_15px_rgba(239,35,60,0.12)]'
+        ? 'bg-[#ef233c]/12 border-[#ef233c]/45 text-white shadow-[0_0_16px_rgba(239,35,60,0.14)]'
         : 'bg-white/[0.02] border-transparent hover:bg-white/5 hover:border-white/10 text-zinc-400 hover:text-zinc-200'
     );
     row.onclick = () => loadChat(c.id);
@@ -408,7 +442,7 @@ function renderSidebar() {
     const del = document.createElement('button');
     del.type = 'button';
     del.title = 'Delete chat';
-    del.className = 'opacity-0 group-hover:opacity-100 shrink-0 p-1 rounded-lg text-zinc-500 hover:text-[#ef233c] hover:bg-white/5 transition-all';
+    del.className = 'md:opacity-0 md:group-hover:opacity-100 shrink-0 p-1 rounded-lg text-zinc-500 hover:text-[#ef233c] hover:bg-white/5 transition-all';
     del.innerHTML = '<iconify-icon icon="lucide:trash-2" class="w-3.5 h-3.5"></iconify-icon>';
     del.onclick = e => { e.stopPropagation(); deleteChat(c.id); };
 
@@ -433,7 +467,7 @@ function renderMd(text) {
 function renderBubble(who, text, isHtml = false) {
   const isUser = who === 'You';
   const wrap = document.createElement('div');
-  wrap.className = 'animate-fade-up flex flex-col max-w-[85%] ' + (isUser ? 'self-end items-end' : 'self-start items-start');
+  wrap.className = 'animate-fade-up flex flex-col max-w-[92%] sm:max-w-[82%] ' + (isUser ? 'self-end items-end' : 'self-start items-start');
 
   const label = document.createElement('div');
   label.className = 'text-[11px] font-manrope uppercase tracking-wider text-zinc-500 mb-1 px-1 flex items-center gap-1.5';
@@ -444,16 +478,16 @@ function renderBubble(who, text, isHtml = false) {
   }
 
   const bubble = document.createElement('div');
-  bubble.className = 'bubble px-4 py-3 text-sm ' + (
+  bubble.className = 'bubble px-3.5 sm:px-4 py-2.5 sm:py-3 text-sm ' + (
     isUser
       ? 'bg-gradient-to-br from-[#ef233c] to-[#9b1122] text-white rounded-2xl rounded-br-sm shadow-[0_0_24px_rgba(239,35,60,0.2)]'
-      : 'bg-zinc-900/70 backdrop-blur-md border border-white/10 text-zinc-200 rounded-2xl rounded-bl-sm'
+      : 'bg-zinc-900/75 backdrop-blur-md border border-white/10 text-zinc-200 rounded-2xl rounded-bl-sm'
   );
   if (isUser) bubble.textContent = text;
   else bubble.innerHTML = isHtml ? text : renderMd(text);
 
   wrap.append(label, bubble);
-  log.append(wrap);
+  logInner.append(wrap);
   log.scrollTop = log.scrollHeight;
   return wrap;
 }
@@ -481,7 +515,6 @@ function addAnimated(who, text) {
   const bubble = wrap.querySelector('.bubble');
   const full = text || '';
 
-  // Persist immediately so switching chats never loses the message
   const c = getChat();
   if (c) {
     c.messages.push({who, text: full, isHtml: false});
@@ -539,21 +572,21 @@ function loadChat(id) {
   const c = getChat(id);
   if (!c) return;
   sid = c.id;
-  log.innerHTML = '';
+  logInner.innerHTML = '';
   pend.innerHTML = '';
   c.messages.forEach(m => renderBubble(m.who, m.text, m.isHtml));
   renderSidebar();
-  if (window.innerWidth < 768) sidebar.classList.add('hidden');
+  closeSidebar();
 }
 
 function startNewChat(welcomeText = WELCOME_MSG) {
   sid = Math.random().toString(36).slice(2);
   const conv = {id: sid, title: 'New Chat', updatedAt: Date.now(), messages: []};
   chats.unshift(conv);
-  log.innerHTML = '';
+  logInner.innerHTML = '';
   pend.innerHTML = '';
   add('AI', welcomeText, false, true);
-  if (window.innerWidth < 768) sidebar.classList.add('hidden');
+  closeSidebar();
 }
 
 function deleteChat(id) {
@@ -567,11 +600,10 @@ function deleteChat(id) {
   }
 }
 
-document.getElementById('btn-sidebar-toggle').onclick = () => {
-  sidebar.classList.toggle('hidden');
-};
+document.getElementById('btn-sidebar-toggle').onclick = openSidebar;
+document.getElementById('btn-sidebar-close').onclick = closeSidebar;
+backdrop.onclick = closeSidebar;
 document.getElementById('btn-sidebar-new').onclick = () => startNewChat(WELCOME_MSG);
-
 
 async function apiReq(api, method = 'GET', body = null) {
   const opts = {method};
@@ -583,15 +615,15 @@ async function apiReq(api, method = 'GET', body = null) {
 function applySettingsState(s) {
   if (s.has_key) {
     badge.textContent = s.key_masked;
-    badge.className = 'text-[11px] font-medium text-emerald-300 font-manrope tracking-wide';
-    badgeWrap.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/50 border border-emerald-500/30 backdrop-blur-md';
+    badge.className = 'hidden sm:inline text-[11px] font-medium text-emerald-300 font-manrope tracking-wide';
+    badgeWrap.className = 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-emerald-950/50 border border-emerald-500/30 backdrop-blur-md';
     keyDot.className = 'relative inline-flex rounded-full h-2 w-2 bg-emerald-400';
     keyDotPing.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
     keyInput.placeholder = 'Saved (' + s.key_masked + ') — enter new key to change';
   } else {
-    badge.textContent = 'API Key: Not Set';
-    badge.className = 'text-[11px] font-medium text-red-200 font-manrope tracking-wide';
-    badgeWrap.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-950/60 border border-[#ef233c]/40 backdrop-blur-md';
+    badge.textContent = 'Not Set';
+    badge.className = 'hidden sm:inline text-[11px] font-medium text-red-200 font-manrope tracking-wide';
+    badgeWrap.className = 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-red-950/60 border border-[#ef233c]/40 backdrop-blur-md';
     keyDot.className = 'relative inline-flex rounded-full h-2 w-2 bg-[#ef233c]';
     keyDotPing.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75';
     panel.style.display = 'block';
@@ -605,9 +637,7 @@ document.getElementById('btn-settings').onclick = () => {
   panel.style.display = panel.style.display === 'none' || !panel.style.display ? 'block' : 'none';
 };
 
-document.getElementById('btn-new').onclick = () => {
-  startNewChat(WELCOME_MSG);
-};
+document.getElementById('btn-new').onclick = () => startNewChat(WELCOME_MSG);
 
 document.getElementById('btn-save-settings').onclick = async () => {
   msgEl.textContent = 'Saving...';
@@ -640,11 +670,11 @@ async function show(r) {
   if (!r.pending || !r.pending.length) return;
 
   const box = document.createElement('div');
-  box.className = 'animate-fade-up bg-gradient-to-b from-[#1a0505]/95 to-black/95 border border-[#ef233c]/50 rounded-2xl p-4 shadow-[0_0_30px_rgba(239,35,60,0.15)]';
+  box.className = 'animate-fade-up bg-gradient-to-b from-[#1a0505]/95 to-black/95 border border-[#ef233c]/50 rounded-2xl p-3.5 sm:p-4 shadow-[0_0_30px_rgba(239,35,60,0.15)]';
 
   const head = document.createElement('div');
   head.className = 'flex items-center gap-2 text-[#ef233c] font-manrope font-bold text-sm mb-3';
-  head.innerHTML = '<iconify-icon icon="lucide:shield-alert" class="w-4 h-4"></iconify-icon> Permission Required — Server Impact';
+  head.innerHTML = '<iconify-icon icon="lucide:shield-alert" class="w-4 h-4 shrink-0"></iconify-icon> Permission Required — Server Impact';
   box.append(head);
 
   r.pending.forEach(p => {
@@ -654,7 +684,7 @@ async function show(r) {
     lbl.className = 'flex items-center gap-2.5 cursor-pointer font-semibold text-sm text-white';
     const cb = document.createElement('input');
     cb.type = 'checkbox'; cb.value = p.id; cb.checked = true;
-    cb.className = 'accent-[#ef233c] w-4 h-4 rounded';
+    cb.className = 'accent-[#ef233c] w-4 h-4 rounded shrink-0';
     lbl.append(cb, document.createTextNode(p.name));
     item.append(lbl);
     if (p.args && p.args.reason) {
@@ -671,11 +701,11 @@ async function show(r) {
   });
 
   const btns = document.createElement('div');
-  btns.className = 'flex gap-2.5 mt-3';
+  btns.className = 'flex flex-wrap gap-2 mt-3';
 
   const allowBtn = document.createElement('button');
-  allowBtn.className = 'px-4 py-2 rounded-xl bg-[#ef233c] hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer';
-  allowBtn.textContent = 'Allow & Execute Selected';
+  allowBtn.className = 'flex-1 sm:flex-none px-4 py-2 rounded-xl bg-[#ef233c] hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer';
+  allowBtn.textContent = 'Allow & Execute';
   allowBtn.onclick = async () => {
     const ids = [...box.querySelectorAll('input:checked')].map(i => i.value);
     pend.innerHTML = '';
@@ -686,7 +716,7 @@ async function show(r) {
   };
 
   const denyBtn = document.createElement('button');
-  denyBtn.className = 'px-4 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-[#ef233c]/60 text-zinc-300 hover:text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer';
+  denyBtn.className = 'flex-1 sm:flex-none px-4 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-[#ef233c]/60 text-zinc-300 hover:text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer';
   denyBtn.textContent = 'Deny All';
   denyBtn.onclick = async () => {
     pend.innerHTML = '';
