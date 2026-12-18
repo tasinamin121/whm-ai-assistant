@@ -1,4 +1,5 @@
 """WHM AI assistant backend. Listens on 127.0.0.1 only; the WHM plugin CGI proxies to it."""
+from __future__ import annotations
 import json
 import os
 import subprocess
