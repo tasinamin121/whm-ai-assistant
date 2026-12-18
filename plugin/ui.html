@@ -968,6 +968,10 @@ document.getElementById('f').onsubmit = async e => {
   inputEl.value = '';
   pendingImages = [];
   renderImgPreview();
+  const prevMsgs = (getChat()?.messages || [])
+    .filter(m => !m.isHtml)
+    .slice(-20)
+    .map(m => ({role: m.who === 'You' ? 'user' : 'model', text: m.text || (m.images && m.images.length ? '[Attached image]' : '')}));
   add('You', t, false, true, imgs);
   sendBtn.disabled = true;
   const wait = startThinking('Analyzing request...');
@@ -976,6 +980,7 @@ document.getElementById('f').onsubmit = async e => {
       session: sid,
       message: t,
       images: imgs.map(i => ({data_b64: i.data_b64, mime_type: i.mime_type})),
+      history: prevMsgs,
     };
     const res = await streamReq('chat_stream', payload, wait);
     stopThinking(wait);

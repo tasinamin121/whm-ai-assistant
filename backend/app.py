@@ -32,6 +32,9 @@ SYSTEM = ("You are RX AI (RX WHM AI), an intelligent assistant for the administr
           "'dekho/cheak' = check, 'bolo' = tell, 'shob/sob' = all, 'bondho' = off/stopped, 'chalu' = on/running). "
           "NEVER mistake Banglish grammar/question words like 'koita', 'ase', 'koro', 'dekho', 'ai' for usernames or domains. "
           "Reply in the user's preferred language (Bengali/Banglish or English). "
+          "When the user says 'continue', 'aro koro', 'porer step', etc., ALWAYS check the prior conversation "
+          "history, see what was already investigated/done, and continue directly from where you left off—never "
+          "restart with a generic greeting. "
           "Use the tools to diagnose and fix problems. Investigate with read tools and read-only SSH checks first "
           "(they run automatically without asking permission), explain findings briefly, then propose fixes. "
           "Never invent tool results. Only actions that modify data, change files/code, restart services, "
@@ -130,10 +133,16 @@ class ImageItem(BaseModel):
     mime_type: str = "image/png"
 
 
+class HistoryItem(BaseModel):
+    role: str
+    text: str
+
+
 class Chat(BaseModel):
     session: str
     message: str = ""
     images: list[ImageItem] = []
+    history: list[HistoryItem] = []
 
 
 class Confirm(BaseModel):
@@ -256,11 +265,24 @@ def _resolve_skipped_pending(s: dict):
         s["history"].append(types.Content(role="user", parts=parts))
 
 
+def _rehydrate_history(s: dict, history: list[HistoryItem]):
+    """Restore conversation context if backend session was cleared (e.g. after service restart)."""
+    if s["history"] or not history:
+        return
+    for item in history[-24:]:
+        txt = (item.text or "").strip()
+        if not txt:
+            continue
+        role = "user" if item.role == "user" else "model"
+        s["history"].append(types.Content(role=role, parts=[types.Part(text=txt)]))
+
+
 @app.post("/chat")
 def chat(b: Chat, x_token: str = Header("")):
     auth(x_token)
     s = sessions.setdefault(b.session, {"history": [], "pending": []})
     _resolve_skipped_pending(s)
+    _rehydrate_history(s, b.history)
     s["history"].append(types.Content(role="user", parts=_build_user_parts(b.message, b.images)))
     audit("chat", message=b.message, image_count=len(b.images))
     return run_model(s)
@@ -339,6 +361,7 @@ def chat_stream(b: Chat, x_token: str = Header("")):
     auth(x_token)
     s = sessions.setdefault(b.session, {"history": [], "pending": []})
     _resolve_skipped_pending(s)
+    _rehydrate_history(s, b.history)
     s["history"].append(types.Content(role="user", parts=_build_user_parts(b.message, b.images)))
     audit("chat", message=b.message, image_count=len(b.images))
     return StreamingResponse(run_model_stream(s), media_type="application/x-ndjson")
