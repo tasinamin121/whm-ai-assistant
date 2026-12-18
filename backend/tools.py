@@ -1,5 +1,6 @@
 """WHM tools executed over SSH. Every command is built from validated args only.
 READ tools run automatically; WRITE tools require user confirmation."""
+from __future__ import annotations
 import re
 import shlex
 import paramiko
