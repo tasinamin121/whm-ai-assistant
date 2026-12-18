@@ -149,18 +149,20 @@ def execute(name: str, args: dict) -> str:
 
 
 _READONLY_CMDS = {
-    "ls", "ll", "dir", "cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg",
-    "find", "locate", "which", "whereis", "file", "stat", "du", "df", "free", "uptime",
-    "w", "who", "whoami", "id", "uname", "hostname", "date", "ps", "top", "htop",
-    "ss", "netstat", "lsof", "ip", "ifconfig", "route", "dig", "nslookup", "host", "ping",
-    "traceroute", "wc", "sort", "uniq", "cut", "tr", "awk", "sed", "jq", "echo", "printf",
-    "env", "printenv", "pwd", "readlink", "realpath", "md5sum", "sha256sum", "rpm", "dpkg",
-    "journalctl", "dmesg", "last", "lastlog", "whoowns",
+    "ls", "ll", "dir", "cat", "tac", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg",
+    "zcat", "zgrep", "bzcat", "xzcat", "find", "locate", "which", "whereis", "file", "stat",
+    "du", "df", "free", "uptime", "w", "who", "whoami", "id", "groups", "getent", "uname",
+    "hostname", "date", "ps", "top", "htop", "iotop", "vmstat", "iostat", "mpstat", "sar",
+    "lscpu", "lsblk", "blkid", "mount", "findmnt", "ss", "netstat", "lsof", "ip", "ifconfig",
+    "route", "dig", "nslookup", "host", "ping", "traceroute", "wc", "sort", "uniq", "cut", "tr",
+    "awk", "sed", "jq", "echo", "printf", "env", "printenv", "pwd", "readlink", "realpath",
+    "dirname", "basename", "md5sum", "sha256sum", "rpm", "dpkg", "journalctl", "dmesg", "last",
+    "lastlog", "whoowns", "exigrep", "mailq", "postqueue", "strings", "test", "[", "true", "false",
 }
 _READONLY_WHM_FUNCS = {
     "listaccts", "accountsummary", "servicestatus", "fetch_ssl_vhosts", "version",
     "gethostname", "loadavg", "systemloadavg", "listpkgs", "listresellers", "myprivs",
-    "get_domain_info", "domainuserdata", "applist",
+    "get_domain_info", "domainuserdata", "applist", "installed_versions",
 }
 
 
@@ -198,8 +200,8 @@ def is_readonly_ssh_command(cmd: str) -> bool:
     # Reject command substitution, subshells, backgrounding, or newline chaining
     if "`" in cmd or "$(" in cmd or "\n" in cmd or "\r" in cmd:
         return False
-    # Allow harmless stderr redirections like 2>/dev/null or 2>&1, reject all other > or >>
-    cleaned = re.sub(r"\b2\s*>\s*(?:/dev/null|&1)\b", "", cmd)
+    # Allow harmless /dev/null or 2>&1 redirections, reject all other > or >>
+    cleaned = re.sub(r"(?:1|2)?\s*>\s*(?:/dev/null|&1)\b", "", cmd)
     if ">" in cleaned:
         return False
 
@@ -238,15 +240,52 @@ def is_readonly_ssh_command(cmd: str) -> bool:
                 return False
             continue
         if base == "whmapi1":
-            if not rest or rest[0] not in _READONLY_WHM_FUNCS:
+            if not rest:
+                return False
+            fn = rest[0]
+            if fn not in _READONLY_WHM_FUNCS and not fn.startswith(("list", "get", "fetch", "show", "lookup")):
                 return False
             continue
         if base == "exim":
-            if not rest or rest[0] not in ("-bpc", "-bp", "-bt", "-bV"):
+            if not rest or rest[0] not in ("-bpc", "-bp", "-bpr", "-bt", "-bV", "-Mvh", "-Mvb", "-Mvl"):
                 return False
             continue
         if base == "csf":
             if not rest or rest[0] not in ("-g", "-l", "-v"):
+                return False
+            continue
+        if base in ("iptables", "ip6tables"):
+            if not rest or not any(t in ("-L", "-S", "--list", "--list-rules") for t in rest):
+                return False
+            continue
+        if base == "crontab":
+            if not rest or rest[0] != "-l":
+                return False
+            continue
+        if base == "pm2":
+            if not rest or rest[0] not in ("list", "ls", "status", "jlist", "show", "info", "describe", "logs"):
+                return False
+            if rest[0] == "logs" and "--nostream" not in rest:
+                return False
+            continue
+        if base == "docker":
+            if not rest or rest[0] not in ("ps", "images", "logs", "inspect", "version", "info"):
+                return False
+            continue
+        if base == "openssl":
+            if not rest or rest[0] not in ("s_client", "x509", "version"):
+                return False
+            continue
+        if base in ("php", "node", "python", "python3"):
+            if not rest or not all(t in ("-v", "-V", "--version", "-m", "-i") for t in rest):
+                return False
+            continue
+        if base == "curl":
+            if any(t in ("-X", "--request", "-d", "--data", "--data-raw", "-F", "--form", "-o", "--output", "-O") for t in rest):
+                return False
+            continue
+        if base == "fdisk":
+            if "-l" not in rest:
                 return False
             continue
         if base in ("httpd", "apachectl", "nginx"):
