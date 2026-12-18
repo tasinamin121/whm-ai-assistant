@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WHM AI Assistant | Red Noir</title>
+<title>RX AI WHM</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -204,8 +204,7 @@
           </button>
           <div class="w-4 h-4 bg-[#ef233c] rounded-sm rotate-45 shrink-0 shadow-[0_0_12px_rgba(239,35,60,0.7)]"></div>
           <div class="flex items-baseline gap-2.5 truncate">
-            <span class="text-base md:text-lg font-bold font-manrope tracking-tight text-white">WHM Assistant</span>
-            <span class="hidden sm:inline text-xs text-zinc-500 font-medium">cPanel SSH AI</span>
+            <span class="text-base md:text-lg font-bold font-manrope tracking-tight text-white">RX AI <span class="text-[#ef233c]">WHM</span></span>
           </div>
         </div>
 
@@ -438,7 +437,7 @@ function renderBubble(who, text, isHtml = false) {
   const label = document.createElement('div');
   label.className = 'text-[11px] font-manrope uppercase tracking-wider text-zinc-500 mb-1 px-1 flex items-center gap-1.5';
   if (!isUser) {
-    label.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#ef233c] inline-block"></span> AI Assistant';
+    label.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#ef233c] inline-block"></span> RX AI WHM';
   } else {
     label.textContent = 'You';
   }
