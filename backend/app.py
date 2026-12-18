@@ -52,13 +52,15 @@ PROVIDERS = {
     "gemini": {"env": "GEMINI_API_KEY", "default_model": "gemini-3.5-flash-lite"},
     "groq": {
         "env": "GROQ_API_KEY",
-        "default_model": "llama-3.3-70b-versatile",
+        "default_model": "openai/gpt-oss-120b",
         "url": "https://api.groq.com/openai/v1/chat/completions",
+        "models_url": "https://api.groq.com/openai/v1/models",
     },
     "openrouter": {
         "env": "OPENROUTER_API_KEY",
         "default_model": "meta-llama/llama-3.3-70b-instruct:free",
         "url": "https://openrouter.ai/api/v1/chat/completions",
+        "models_url": "https://openrouter.ai/api/v1/models",
     },
 }
 
@@ -268,6 +270,35 @@ class ExplainReq(BaseModel):
     name: str = ""
     command: str
     reason: str = ""
+
+
+@app.get("/models")
+def list_provider_models(provider: str = "", x_token: str = Header("")):
+    auth(x_token)
+    prov = (provider or _current_provider()).strip().lower()
+    if prov not in PROVIDERS:
+        prov = "gemini"
+    key = _provider_key(prov)
+    if prov in ("groq", "openrouter") and key:
+        try:
+            req = urllib.request.Request(
+                PROVIDERS[prov]["models_url"],
+                headers={"Authorization": f"Bearer {key}", "User-Agent": "RX-AI-WHM/1.0"},
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                items = json.loads(resp.read().decode("utf-8")).get("data", [])
+            ids = sorted(m["id"] for m in items if isinstance(m, dict) and m.get("id"))
+            if prov == "groq":
+                ids = [i for i in ids if not any(x in i for x in ("whisper", "orpheus", "guard"))]
+            elif prov == "openrouter":
+                free_ids = [i for i in ids if i.endswith(":free")]
+                if free_ids:
+                    ids = free_ids[:40]
+            if ids:
+                return {"provider": prov, "models": ids}
+        except Exception:
+            pass
+    return {"provider": prov, "models": [PROVIDERS[prov]["default_model"]]}
 
 
 @app.get("/settings")
