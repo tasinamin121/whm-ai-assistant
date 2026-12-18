@@ -1,0 +1,181 @@
+"""WHM AI assistant backend. Listens on 127.0.0.1 only; the WHM plugin CGI proxies to it."""
+import json
+import os
+import subprocess
+import time
+import uuid
+from dotenv import load_dotenv, set_key
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel
+from google import genai
+from google.genai import types
+import tools
+
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(APP_DIR) if os.path.basename(APP_DIR) == "backend" else APP_DIR
+ENV_FILE = os.environ.get("ENV_FILE", os.path.join(APP_DIR, ".env"))
+load_dotenv(ENV_FILE)
+
+TOKEN = os.environ["BACKEND_TOKEN"]  # shared secret with the plugin CGI
+AUDIT = os.environ.get("AUDIT_LOG", "audit.log")
+
+SYSTEM = ("You are an assistant for the administrator of a WHM/cPanel server. Use the tools to "
+          "diagnose and fix problems. Investigate with read tools first, explain findings briefly, "
+          "then propose fixes. Never invent tool results. Write tools require admin confirmation.")
+
+app = FastAPI()
+sessions: dict[str, dict] = {}  # sid -> {"history": [...], "pending": [...]}
+_client: genai.Client | None = None
+
+
+def _current_key() -> str:
+    k = os.environ.get("GEMINI_API_KEY", "").strip()
+    return "" if k in ("", "your-gemini-key") else k
+
+
+def _current_model() -> str:
+    return os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+
+
+def get_client() -> genai.Client:
+    global _client
+    key = _current_key()
+    if not key:
+        raise HTTPException(400, "Gemini API key is not configured. Open Settings to add it.")
+    if _client is None:
+        _client = genai.Client(api_key=key)
+    return _client
+
+
+def _config() -> types.GenerateContentConfig:
+    return types.GenerateContentConfig(
+        system_instruction=SYSTEM,
+        tools=[types.Tool(function_declarations=tools.DECLARATIONS)],
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+    )
+
+
+def audit(event, **kw):
+    with open(AUDIT, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"t": time.strftime("%F %T"), "event": event, **kw}) + "\n")
+
+
+def auth(tok):
+    if tok != TOKEN:
+        raise HTTPException(401, "bad token")
+
+
+def run_model(s):
+    """Loop: model -> auto-run read tools -> stop on write tools (pending) or final text."""
+    client = get_client()
+    model = _current_model()
+    cfg = _config()
+    for _ in range(8):
+        r = client.models.generate_content(model=model, contents=s["history"], config=cfg)
+        content = r.candidates[0].content
+        s["history"].append(content)
+        calls = [p.function_call for p in content.parts if p.function_call]
+        if not calls:
+            return {"reply": r.text or "", "pending": []}
+        results, pending = [], []
+        for c in calls:
+            args = dict(c.args or {})
+            if tools.needs_confirm(c.name):
+                pending.append({"id": uuid.uuid4().hex[:8], "name": c.name, "args": args})
+            else:
+                out = tools.execute(c.name, args)
+                audit("read", tool=c.name, args=args)
+                results.append(types.Part.from_function_response(name=c.name, response={"output": out}))
+        if pending:
+            s["pending"], s["partial"] = pending, results
+            return {"reply": "These actions need your confirmation.", "pending": pending}
+        s["history"].append(types.Content(role="user", parts=results))
+    return {"reply": "Stopped: too many tool steps.", "pending": []}
+
+
+class Chat(BaseModel):
+    session: str
+    message: str
+
+
+class Confirm(BaseModel):
+    session: str
+    approve_ids: list[str]
+
+
+class SettingsUpdate(BaseModel):
+    api_key: str = ""
+    model: str = ""
+
+
+@app.get("/settings")
+def get_settings(x_token: str = Header("")):
+    auth(x_token)
+    key = _current_key()
+    masked = f"{key[:4]}...{key[-4:]}" if len(key) > 8 else ("****" if key else "")
+    has_git = os.path.isdir(os.path.join(ROOT_DIR, ".git"))
+    return {"has_key": bool(key), "key_masked": masked, "model": _current_model(), "has_git": has_git}
+
+
+@app.post("/settings")
+def update_settings(b: SettingsUpdate, x_token: str = Header("")):
+    global _client
+    auth(x_token)
+    if not os.path.exists(ENV_FILE):
+        open(ENV_FILE, "a", encoding="utf-8").close()
+    if b.api_key.strip():
+        key = b.api_key.strip()
+        set_key(ENV_FILE, "GEMINI_API_KEY", key, quote_mode="never")
+        os.environ["GEMINI_API_KEY"] = key
+        _client = None
+    if b.model.strip():
+        model = b.model.strip()
+        set_key(ENV_FILE, "GEMINI_MODEL", model, quote_mode="never")
+        os.environ["GEMINI_MODEL"] = model
+    audit("settings_updated", model=_current_model(), key_changed=bool(b.api_key.strip()))
+    return get_settings(x_token)
+
+
+@app.post("/update")
+def update_from_git(x_token: str = Header("")):
+    auth(x_token)
+    update_script = os.path.join(ROOT_DIR, "update.sh")
+    if not os.path.isdir(os.path.join(ROOT_DIR, ".git")) or not os.path.isfile(update_script):
+        raise HTTPException(400, "Git repository or update.sh not found in " + ROOT_DIR)
+    res = subprocess.run(["bash", update_script, "--no-restart"], capture_output=True, text=True, timeout=120)
+    audit("git_update", code=res.returncode)
+    if res.returncode != 0:
+        raise HTTPException(500, res.stderr or res.stdout or "Update failed")
+    subprocess.Popen(["bash", "-c", "sleep 1 && systemctl restart whm-ai-assistant"])
+    return {"ok": True, "output": (res.stdout + "\n" + res.stderr).strip()}
+
+
+@app.post("/chat")
+def chat(b: Chat, x_token: str = Header("")):
+    auth(x_token)
+    s = sessions.setdefault(b.session, {"history": [], "pending": []})
+    if s["pending"]:
+        raise HTTPException(409, "resolve pending actions first")
+    s["history"].append(types.Content(role="user", parts=[types.Part(text=b.message)]))
+    audit("chat", message=b.message)
+    return run_model(s)
+
+
+@app.post("/confirm")
+def confirm(b: Confirm, x_token: str = Header("")):
+    auth(x_token)
+    s = sessions.get(b.session)
+    if not s or not s["pending"]:
+        raise HTTPException(404, "nothing pending")
+    parts = list(s.pop("partial", []))
+    for p in s["pending"]:
+        if p["id"] in b.approve_ids:
+            out = tools.execute(p["name"], p["args"])
+            audit("write", tool=p["name"], args={k: ("***" if k == "password" else v) for k, v in p["args"].items()}, result=out[:500])
+        else:
+            out = "USER DENIED this action."
+            audit("denied", tool=p["name"])
+        parts.append(types.Part.from_function_response(name=p["name"], response={"output": out}))
+    s["pending"] = []
+    s["history"].append(types.Content(role="user", parts=parts))
+    return run_model(s)

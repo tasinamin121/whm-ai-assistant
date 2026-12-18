@@ -1,0 +1,16 @@
+#!/bin/bash
+# Pull latest updates from GitHub, update dependencies and plugin files, and restart service.
+set -e
+APP=/opt/whm-ai-assistant
+CGI=/usr/local/cpanel/whostmgr/docroot/cgi/ai_assistant
+
+cd "$APP"
+git pull --ff-only
+"$APP/venv/bin/pip" install -q -r "$APP/backend/requirements.txt"
+cp "$APP/plugin/ai_assistant.cgi" "$APP/plugin/ui.html" "$CGI/"
+chmod 700 "$CGI/ai_assistant.cgi"
+
+if [ "$1" != "--no-restart" ]; then
+  systemctl restart whm-ai-assistant
+fi
+echo "Updated successfully."

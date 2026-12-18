@@ -1,0 +1,6 @@
+backend/.env
+backend/audit.log
+backend/__pycache__/
+venv/
+*.log
+*.pyc

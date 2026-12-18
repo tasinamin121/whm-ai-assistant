@@ -1,0 +1,5 @@
+fastapi
+uvicorn
+paramiko
+python-dotenv
+google-genai

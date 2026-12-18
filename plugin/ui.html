@@ -1,0 +1,129 @@
+<div style="max-width:900px;margin:20px auto;font-family:sans-serif">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+    <h2 style="margin:0">AI Server Assistant</h2>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span id="key-badge" style="font-size:12px;padding:4px 8px;border-radius:4px;background:#eee">Checking...</span>
+      <button type="button" id="btn-settings" style="padding:6px 12px;cursor:pointer">Settings</button>
+    </div>
+  </div>
+
+  <div id="settings-panel" style="display:none;border:1px solid #ccc;background:#f4f6f8;padding:12px;margin-bottom:12px;border-radius:4px">
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end">
+      <label style="flex:2;min-width:220px;display:block;font-size:13px">
+        Gemini API Key
+        <input id="api-key" type="password" placeholder="Enter new Gemini API key" style="width:100%;padding:6px;margin-top:4px;box-sizing:border-box">
+      </label>
+      <label style="flex:1;min-width:160px;display:block;font-size:13px">
+        Model
+        <select id="model" style="width:100%;padding:6px;margin-top:4px;box-sizing:border-box">
+          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+          <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+        </select>
+      </label>
+      <button type="button" id="btn-save-settings" style="padding:7px 14px;cursor:pointer">Save</button>
+      <button type="button" id="btn-update-git" style="display:none;padding:7px 14px;cursor:pointer">Update from GitHub</button>
+    </div>
+    <div id="settings-msg" style="margin-top:8px;font-size:12px;color:#333"></div>
+  </div>
+
+  <div id="log" style="border:1px solid #ccc;height:420px;overflow:auto;padding:10px;background:#fafafa"></div>
+  <div id="pending"></div>
+  <form id="f" style="margin-top:10px;display:flex;gap:8px">
+    <input id="m" style="flex:1;padding:8px" placeholder="e.g. Create a reseller account for example.com" autocomplete="off">
+    <button>Send</button>
+  </form>
+</div>
+<script>
+const sid = Math.random().toString(36).slice(2),
+      log = document.getElementById('log'),
+      pend = document.getElementById('pending'),
+      panel = document.getElementById('settings-panel'),
+      badge = document.getElementById('key-badge'),
+      keyInput = document.getElementById('api-key'),
+      modelSel = document.getElementById('model'),
+      msgEl = document.getElementById('settings-msg'),
+      btnUpdate = document.getElementById('btn-update-git');
+
+const add = (who, t) => {
+  const d = document.createElement('div'); d.style.margin = '8px 0';
+  const b = document.createElement('b'); b.textContent = who + ': ';
+  d.append(b, document.createTextNode(t)); log.append(d); log.scrollTop = 1e9;
+};
+
+async function apiReq(api, method = 'GET', body = null) {
+  const opts = {method};
+  if (body !== null) opts.body = JSON.stringify(body);
+  const r = await fetch('?api=' + api, opts);
+  return r.json();
+}
+
+function applySettingsState(s) {
+  if (s.has_key) {
+    badge.textContent = 'API Key: ' + s.key_masked;
+    badge.style.background = '#d4edda'; badge.style.color = '#155724';
+    keyInput.placeholder = 'Saved (' + s.key_masked + ') — enter new key to change';
+  } else {
+    badge.textContent = 'API Key: Not Set';
+    badge.style.background = '#f8d7da'; badge.style.color = '#721c24';
+    panel.style.display = 'block';
+    msgEl.textContent = 'Please enter your Gemini API key and click Save.';
+  }
+  if (s.model) {
+    if (![...modelSel.options].some(o => o.value === s.model)) {
+      const o = document.createElement('option'); o.value = s.model; o.textContent = s.model; modelSel.append(o);
+    }
+    modelSel.value = s.model;
+  }
+  if (s.has_git) btnUpdate.style.display = 'inline-block';
+}
+
+document.getElementById('btn-settings').onclick = () => {
+  panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+};
+
+document.getElementById('btn-save-settings').onclick = async () => {
+  msgEl.textContent = 'Saving...';
+  const res = await apiReq('settings', 'POST', {api_key: keyInput.value, model: modelSel.value});
+  if (res.error) { msgEl.textContent = res.error; return; }
+  keyInput.value = '';
+  applySettingsState(res);
+  msgEl.textContent = 'Settings saved.';
+};
+
+btnUpdate.onclick = async () => {
+  msgEl.textContent = 'Pulling latest version from GitHub...';
+  const res = await apiReq('update', 'POST', {});
+  msgEl.textContent = res.error ? res.error : 'Updated! Reloading in 3s... (' + (res.output || 'ok') + ')';
+  if (!res.error) setTimeout(() => location.reload(), 3000);
+};
+
+function show(r) {
+  add('AI', r.reply); pend.innerHTML = '';
+  if (!r.pending || !r.pending.length) return;
+  const box = document.createElement('div'); box.style.cssText = 'border:2px solid #e67e22;padding:10px;margin-top:10px';
+  r.pending.forEach(p => {
+    const l = document.createElement('label'); l.style.display = 'block';
+    const c = document.createElement('input'); c.type = 'checkbox'; c.value = p.id; c.checked = true;
+    const a = Object.assign({}, p.args); if (a.password) a.password = '********';
+    l.append(c, ' ' + p.name + ' ' + JSON.stringify(a)); box.append(l);
+  });
+  const ok = document.createElement('button'); ok.textContent = 'Execute selected';
+  ok.onclick = async () => {
+    const ids = [...box.querySelectorAll('input:checked')].map(i => i.value);
+    pend.innerHTML = '';
+    show(await apiReq('confirm', 'POST', {session: sid, approve_ids: ids}));
+  };
+  box.append(ok); pend.append(box);
+}
+
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault();
+  const m = document.getElementById('m'), t = m.value.trim();
+  if (!t) return;
+  m.value = ''; add('You', t);
+  show(await apiReq('chat', 'POST', {session: sid, message: t}));
+};
+
+apiReq('settings').then(applySettingsState);
+</script>
