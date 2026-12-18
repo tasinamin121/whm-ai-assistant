@@ -115,6 +115,15 @@ def _oai_tools() -> list[dict]:
     ]
 
 
+_OPENROUTER_FALLBACKS = [
+    "nvidia/nemotron-3.5-super-vl:free",
+    "z-ai/glm-5.3:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "google/gemma-4-31b-it:free",
+    "google/gemma-4-26b-a4b-it:free",
+]
+
+
 def _oai_call(provider: str, model: str, messages: list[dict], use_tools: bool = True) -> dict:
     key = _provider_key(provider)
     if not key:
@@ -122,6 +131,7 @@ def _oai_call(provider: str, model: str, messages: list[dict], use_tools: bool =
     url = PROVIDERS[provider]["url"]
     max_tok = 1536 if provider == "groq" else 4096
     cur_model = model
+    tried_models = {cur_model}
     headers = {
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
@@ -131,7 +141,7 @@ def _oai_call(provider: str, model: str, messages: list[dict], use_tools: bool =
         headers["HTTP-Referer"] = "https://rx-ai-whm.local"
         headers["X-Title"] = "RX AI WHM"
 
-    for attempt in range(3):
+    for attempt in range(5):
         payload: dict = {"model": cur_model, "messages": messages, "max_tokens": max_tok}
         if use_tools:
             payload["tools"] = _oai_tools()
@@ -146,16 +156,20 @@ def _oai_call(provider: str, model: str, messages: list[dict], use_tools: bool =
             if e.code == 400 and use_tools and "tool calling is not supported" in err_body.lower():
                 use_tools = False
                 continue
-            if attempt < 2 and e.code in (404, 429, 502, 503):
-                if e.code == 429 and provider == "groq" and cur_model != "openai/gpt-oss-20b":
+            if attempt < 4 and e.code in (404, 429, 502, 503):
+                if e.code == 429 and provider == "groq" and "openai/gpt-oss-20b" not in tried_models:
                     cur_model = "openai/gpt-oss-20b"
+                    tried_models.add(cur_model)
                     continue
-                if e.code in (404, 429) and provider == "openrouter" and cur_model != "google/gemma-4-26b-a4b-it:free":
-                    cur_model = "google/gemma-4-26b-a4b-it:free"
-                    continue
+                if e.code in (404, 429) and provider == "openrouter":
+                    nxt = next((m for m in _OPENROUTER_FALLBACKS if m not in tried_models), None)
+                    if nxt:
+                        cur_model = nxt
+                        tried_models.add(cur_model)
+                        continue
                 if e.code == 404:
                     raise HTTPException(502, f"{provider.upper()} error ({e.code}): {err_body[:400]}")
-                time.sleep(2.0 * (attempt + 1))
+                time.sleep(1.5 * (attempt + 1))
                 continue
             raise HTTPException(502, f"{provider.upper()} error ({e.code}): {err_body[:400]}")
         except Exception as e:
