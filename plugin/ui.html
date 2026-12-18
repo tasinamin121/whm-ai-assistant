@@ -186,7 +186,7 @@
   </div>
 
   <!-- Full-Screen App Shell (Left Sidebar + Right Main Area) -->
-  <div class="relative z-10 app-height w-full flex">
+  <div class="relative z-10 app-height w-full flex overflow-hidden">
 
     <!-- Mobile Sidebar Backdrop (same stacking context as #sidebar, below #sidebar) -->
     <div id="sidebar-backdrop" style="z-index:40" class="hidden fixed inset-0 bg-black/70 md:hidden"></div>
@@ -313,7 +313,7 @@
       <!-- Bottom Controls (Pending + Chips + Composer) -->
       <div class="shrink-0 px-3 sm:px-6 pt-1 pb-3 sm:pb-4">
         <div class="max-w-4xl mx-auto flex flex-col gap-2.5">
-          <div id="pending"></div>
+          <div id="pending" class="max-h-[40vh] overflow-y-auto chat-scroll"></div>
 
           <!-- Quick Action Chips (horizontally scrollable on mobile) -->
           <div class="flex gap-2 flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
@@ -826,7 +826,7 @@ async function show(r) {
       item.append(reason);
     }
     const cmd = document.createElement('div');
-    cmd.className = 'mt-2 p-2.5 rounded-lg bg-[#050507] border border-white/5 text-red-200 font-mono text-xs overflow-x-auto whitespace-pre-wrap';
+    cmd.className = 'mt-2 p-2.5 rounded-lg bg-[#050507] border border-white/5 text-red-200 font-mono text-xs max-h-40 overflow-y-auto overflow-x-auto chat-scroll whitespace-pre-wrap';
     cmd.textContent = '$ ' + (p.command || JSON.stringify(p.args));
     item.append(cmd);
 
