@@ -15,11 +15,12 @@
       </label>
       <label style="flex:1;min-width:160px;display:block;font-size:13px">
         Model
-        <select id="model" style="width:100%;padding:6px;margin-top:4px;box-sizing:border-box">
-          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-          <option value="gemini-2.5-pro">gemini-2.5-pro</option>
-          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-        </select>
+        <input id="model" list="model-list" value="gemini-3.5-flash-lite" style="width:100%;padding:6px;margin-top:4px;box-sizing:border-box">
+        <datalist id="model-list">
+          <option value="gemini-3.5-flash-lite">
+          <option value="gemini-3.5-flash">
+          <option value="gemini-3.5-pro">
+        </datalist>
       </label>
       <button type="button" id="btn-save-settings" style="padding:7px 14px;cursor:pointer">Save</button>
       <button type="button" id="btn-update-git" style="display:none;padding:7px 14px;cursor:pointer">Update from GitHub</button>
@@ -70,9 +71,6 @@ function applySettingsState(s) {
     msgEl.textContent = 'Please enter your Gemini API key and click Save.';
   }
   if (s.model) {
-    if (![...modelSel.options].some(o => o.value === s.model)) {
-      const o = document.createElement('option'); o.value = s.model; o.textContent = s.model; modelSel.append(o);
-    }
     modelSel.value = s.model;
   }
   if (s.has_git) btnUpdate.style.display = 'inline-block';
