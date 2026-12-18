@@ -15,7 +15,10 @@ import tools
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(APP_DIR) if os.path.basename(APP_DIR) == "backend" else APP_DIR
 ENV_FILE = os.environ.get("ENV_FILE", os.path.join(APP_DIR, ".env"))
+PERSISTENT_ENV = os.environ.get("PERSISTENT_ENV", "/etc/whm-ai-assistant/settings.env")
 load_dotenv(ENV_FILE)
+if os.path.isfile(PERSISTENT_ENV):
+    load_dotenv(PERSISTENT_ENV, override=True)
 
 TOKEN = os.environ["BACKEND_TOKEN"]  # shared secret with the plugin CGI
 AUDIT = os.environ.get("AUDIT_LOG", "audit.log")
@@ -143,14 +146,32 @@ def update_settings(b: SettingsUpdate, x_token: str = Header("")):
     auth(x_token)
     if not os.path.exists(ENV_FILE):
         open(ENV_FILE, "a", encoding="utf-8").close()
+
+    # Ensure persistent settings file outside the git repo also exists
+    persist_dir = os.path.dirname(PERSISTENT_ENV)
+    can_persist = False
+    try:
+        if persist_dir:
+            os.makedirs(persist_dir, mode=0o700, exist_ok=True)
+        if not os.path.exists(PERSISTENT_ENV):
+            open(PERSISTENT_ENV, "a", encoding="utf-8").close()
+            os.chmod(PERSISTENT_ENV, 0o600)
+        can_persist = True
+    except OSError:
+        can_persist = False
+
     if b.api_key.strip():
         key = b.api_key.strip()
         set_key(ENV_FILE, "GEMINI_API_KEY", key, quote_mode="never")
+        if can_persist:
+            set_key(PERSISTENT_ENV, "GEMINI_API_KEY", key, quote_mode="never")
         os.environ["GEMINI_API_KEY"] = key
         _client = None
     if b.model.strip():
         model = b.model.strip()
         set_key(ENV_FILE, "GEMINI_MODEL", model, quote_mode="never")
+        if can_persist:
+            set_key(PERSISTENT_ENV, "GEMINI_MODEL", model, quote_mode="never")
         os.environ["GEMINI_MODEL"] = model
     audit("settings_updated", model=_current_model(), key_changed=bool(b.api_key.strip()))
     return get_settings(x_token)

@@ -3,249 +3,261 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Server Assistant</title>
+<title>WHM AI Assistant | Red Noir</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #0f172a;
-    --surface: #1e293b;
-    --surface-2: #273449;
-    --border: #334155;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --accent: #6366f1;
-    --accent-2: #4f46e5;
-    --ok-bg: #064e3b;
-    --ok-fg: #6ee7b7;
-    --warn-bg: #451a03;
-    --warn-border: #f59e0b;
-    --warn-fg: #fcd34d;
-    --err-bg: #450a0a;
-    --err-fg: #fca5a5;
+    --accent-red: #ef233c;
+    --accent-red-glow: rgba(239, 35, 60, 0.5);
   }
   * { box-sizing: border-box; }
-  body {
+  html, body {
     margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    height: 100%;
+    background: #000;
+    color: #fff;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     font-size: 14px;
     line-height: 1.5;
   }
-  .wrap {
-    max-width: 980px;
-    margin: 16px auto;
-    padding: 0 14px;
-    display: flex;
-    flex-direction: column;
-    height: calc(100vh - 32px);
-    min-height: 580px;
-  }
-  .topbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 16px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    margin-bottom: 10px;
-  }
-  .brand { display: flex; align-items: center; gap: 10px; }
-  .logo {
-    width: 34px; height: 34px; border-radius: 9px;
-    background: linear-gradient(135deg, #6366f1, #06b6d4);
-    display: grid; place-items: center; font-weight: 700; color: #fff; font-size: 14px;
-  }
-  .brand h2 { margin: 0; font-size: 16px; font-weight: 600; }
-  .brand small { display: block; color: var(--muted); font-size: 12px; }
-  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .badge {
-    font-size: 12px; padding: 4px 10px; border-radius: 999px;
-    background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
-  }
-  .badge.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: #059669; }
-  .badge.err { background: var(--err-bg); color: var(--err-fg); border-color: #dc2626; }
-  button {
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--text);
-    padding: 7px 13px;
-    border-radius: 8px;
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 500;
-    transition: background .15s, border-color .15s;
-  }
-  button:hover { background: #334155; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.primary:hover { background: var(--accent-2); }
-  button.allow { background: #059669; border-color: #059669; color: #fff; }
-  button.allow:hover { background: #047857; }
-  button.deny { background: transparent; border-color: #ef4444; color: #fca5a5; }
-  button.deny:hover { background: rgba(239,68,68,.15); }
-  button:disabled { opacity: .55; cursor: not-allowed; }
-
-  .settings {
-    display: none;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 14px 16px;
-    margin-bottom: 10px;
-  }
-  .settings-grid { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
-  .field { flex: 1; min-width: 190px; }
-  .field.wide { flex: 2; min-width: 240px; }
-  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-  .field input {
-    width: 100%; padding: 8px 10px; border-radius: 8px;
-    border: 1px solid var(--border); background: var(--bg); color: var(--text);
-    font-size: 13px;
-  }
-  #settings-msg { margin-top: 8px; font-size: 12px; color: var(--muted); }
-
-  .chat {
-    flex: 1;
-    overflow-y: auto;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .msg { display: flex; flex-direction: column; max-width: 85%; }
-  .msg.user { align-self: flex-end; align-items: flex-end; }
-  .msg.ai { align-self: flex-start; align-items: flex-start; }
-  .msg .who { font-size: 11px; color: var(--muted); margin-bottom: 3px; padding: 0 4px; }
-  .bubble {
-    padding: 10px 14px;
-    border-radius: 12px;
-    word-break: break-word;
-  }
-  .msg.user .bubble {
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  .font-manrope { font-family: 'Manrope', sans-serif; }
+  .font-inter { font-family: 'Inter', sans-serif; }
+  .selection-red::selection, .selection-red *::selection {
+    background: #ef233c;
     color: #fff;
-    border-bottom-right-radius: 4px;
   }
-  .msg.ai .bubble {
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-bottom-left-radius: 4px;
+
+  @keyframes fade-in-up {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
   }
-  .bubble h3, .bubble h4 { margin: 8px 0 4px; font-size: 14px; color: #e2e8f0; }
+  @keyframes border-spin {
+    from { --gradient-angle: 0deg; }
+    to { --gradient-angle: 360deg; }
+  }
+  @keyframes animStar {
+    from { transform: translateY(0px); }
+    to { transform: translateY(-2000px); }
+  }
+  @property --gradient-angle {
+    syntax: "<angle>";
+    initial-value: 0deg;
+    inherits: false;
+  }
+
+  .animate-fade-up { animation: fade-in-up 0.35s ease-out forwards; }
+
+  /* Parallax Stars */
+  .stars-1 { box-shadow: 234px 124px #fff, 654px 345px #fff, 876px 12px #fff, 1200px 800px #fff, 400px 1500px #fff, 1800px 200px #fff, 100px 1000px #fff, 900px 1900px #fff, 500px 600px #fff, 1400px 100px #fff, 300px 400px #fff, 1600px 1200px #fff; }
+  .stars-2 { box-shadow: 123px 456px #fff, 789px 234px #fff, 456px 890px #fff, 1100px 300px #fff, 200px 1200px #fff, 1500px 500px #fff, 600px 1700px #fff, 1300px 900px #fff; }
+
+  .gradient-blur {
+    position: fixed;
+    z-index: 20;
+    inset: 0 0 auto 0;
+    height: 90px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.85), transparent);
+    backdrop-filter: blur(8px);
+    mask-image: linear-gradient(to bottom, black, transparent);
+  }
+
+  /* Shiny CTA Button */
+  .shiny-cta {
+    --gradient-angle: 0deg;
+    position: relative;
+    overflow: hidden;
+    border-radius: 9999px;
+    padding: 0.625rem 1.4rem;
+    background: linear-gradient(#000000, #000000) padding-box,
+      conic-gradient(from var(--gradient-angle), transparent 0%, #ef233c 5%, #ef233c 15%, #ef233c 30%, transparent 40%, transparent 100%) border-box;
+    border: 2px solid transparent;
+    cursor: pointer;
+    isolation: isolate;
+    animation: border-spin 2.5s linear infinite;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+  .shiny-cta::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 50%, white 0.5px, transparent 0);
+    background-size: 4px 4px;
+    opacity: 0.1;
+    z-index: 0;
+  }
+  .shiny-cta:active { transform: scale(0.97); }
+  .shiny-cta:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Custom Scrollbar */
+  .chat-scroll::-webkit-scrollbar { width: 6px; }
+  .chat-scroll::-webkit-scrollbar-track { background: transparent; }
+  .chat-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 999px; }
+  .chat-scroll::-webkit-scrollbar-thumb:hover { background: rgba(239,35,60,0.5); }
+
+  /* Markdown inside bubbles */
+  .bubble { word-break: break-word; }
+  .bubble h3, .bubble h4 {
+    margin: 10px 0 4px;
+    font-family: 'Manrope', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+  }
   .bubble p { margin: 4px 0; }
-  .bubble ul { margin: 4px 0 6px 18px; padding: 0; }
+  .bubble ul { margin: 6px 0 6px 18px; padding: 0; list-style: disc; }
   .bubble li { margin: 2px 0; }
   .bubble code {
-    background: rgba(15,23,42,.85); padding: 1px 5px; border-radius: 4px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #7dd3fc;
+    background: rgba(239, 35, 60, 0.12);
+    border: 1px solid rgba(239, 35, 60, 0.25);
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    color: #fda4af;
   }
   .bubble pre {
-    background: #0b1120; border: 1px solid var(--border); padding: 10px;
-    border-radius: 8px; overflow-x: auto; margin: 6px 0;
+    background: #050507;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 12px;
+    border-radius: 10px;
+    overflow-x: auto;
+    margin: 8px 0;
   }
-  .bubble pre code { background: none; padding: 0; color: #e2e8f0; }
-
-  .perm-card {
-    background: var(--warn-bg);
-    border: 1px solid var(--warn-border);
-    border-radius: 12px;
-    padding: 14px 16px;
-    margin-top: 10px;
+  .bubble pre code {
+    background: none;
+    border: none;
+    padding: 0;
+    color: #e4e4e7;
   }
-  .perm-head {
-    display: flex; align-items: center; gap: 8px;
-    color: var(--warn-fg); font-weight: 600; font-size: 14px; margin-bottom: 10px;
-  }
-  .perm-item {
-    background: rgba(15,23,42,.75);
-    border: 1px solid rgba(245,158,11,.35);
-    border-radius: 8px;
-    padding: 10px;
-    margin-bottom: 8px;
-  }
-  .perm-item label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
-  .perm-cmd {
-    margin-top: 6px; padding: 8px; border-radius: 6px;
-    background: #020617; color: #fde68a;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 12px; overflow-x: auto; white-space: pre-wrap;
-  }
-  .perm-actions { display: flex; gap: 8px; margin-top: 10px; }
-
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 8px; }
-  .chip {
-    font-size: 12px; padding: 5px 10px; border-radius: 999px;
-    background: var(--surface); border: 1px solid var(--border); color: var(--muted);
-  }
-  .chip:hover { color: var(--text); border-color: var(--accent); }
-
-  .composer { display: flex; gap: 8px; }
-  .composer input {
-    flex: 1; padding: 11px 14px; border-radius: 10px;
-    border: 1px solid var(--border); background: var(--surface); color: var(--text);
-    font-size: 14px; outline: none;
-  }
-  .composer input:focus { border-color: var(--accent); }
 </style>
 </head>
-<body>
-<div class="wrap">
-  <div class="topbar">
-    <div class="brand">
-      <div class="logo">AI</div>
-      <div>
-        <h2>AI Server Assistant</h2>
-        <small>WHM / cPanel SSH Automation</small>
-      </div>
-    </div>
-    <div class="actions">
-      <span id="key-badge" class="badge">Checking...</span>
-      <button type="button" id="btn-new">New Chat</button>
-      <button type="button" id="btn-settings">Settings</button>
-    </div>
+<body class="selection-red bg-black text-white overflow-hidden">
+
+  <!-- Global Red Noir Background -->
+  <div class="fixed inset-0 z-0 pointer-events-none">
+    <div class="absolute inset-0 bg-gradient-to-b from-[#1a0505] to-black"></div>
+    <div class="absolute top-0 left-0 w-[1px] h-[1px] bg-transparent stars-1 animate-[animStar_50s_linear_infinite]"></div>
+    <div class="absolute top-0 left-0 w-[2px] h-[2px] bg-transparent stars-2 animate-[animStar_80s_linear_infinite]"></div>
+    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[780px] h-[780px] bg-red-600/5 rounded-full blur-[120px]"></div>
+    <div class="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(circle_at_center,black_40%,transparent_80%)]"></div>
   </div>
 
-  <div id="settings-panel" class="settings">
-    <div class="settings-grid">
-      <div class="field wide">
-        <label>Gemini API Key</label>
-        <input id="api-key" type="password" placeholder="Enter Google AI Studio API key (AIza...)">
+  <!-- Top Blur -->
+  <div class="gradient-blur"></div>
+
+  <!-- App Shell -->
+  <div class="relative z-10 h-screen max-w-5xl mx-auto px-4 pt-4 pb-4 flex flex-col gap-3">
+
+    <!-- Floating Pill Navbar -->
+    <header class="shrink-0">
+      <nav class="flex items-center justify-between gap-3 bg-black/60 backdrop-blur-xl border border-white/10 rounded-full px-5 py-2.5 shadow-2xl">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-4 h-4 bg-[#ef233c] rounded-sm rotate-45 shrink-0 shadow-[0_0_12px_rgba(239,35,60,0.7)]"></div>
+          <div class="flex items-baseline gap-2.5 truncate">
+            <span class="text-base md:text-lg font-bold font-manrope tracking-tight text-white">WHM Assistant</span>
+            <span class="hidden sm:inline text-xs text-zinc-500 font-medium">cPanel SSH AI</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+          <!-- Status Pill -->
+          <div id="key-badge-wrap" class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 backdrop-blur-md">
+            <span class="relative flex h-2 w-2">
+              <span id="key-dot-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+              <span id="key-dot" class="relative inline-flex rounded-full h-2 w-2 bg-[#ef233c]"></span>
+            </span>
+            <span id="key-badge" class="text-[11px] font-medium text-zinc-300 font-manrope tracking-wide">Checking...</span>
+          </div>
+
+          <!-- New Chat -->
+          <button type="button" id="btn-new" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-zinc-300 hover:text-white hover:border-white/25 transition-all cursor-pointer">
+            <iconify-icon icon="lucide:plus" class="w-3.5 h-3.5"></iconify-icon>
+            <span class="hidden sm:inline">New Chat</span>
+          </button>
+
+          <!-- Settings (Animated Conic Border) -->
+          <button type="button" id="btn-settings" class="group relative inline-flex items-center justify-center overflow-hidden rounded-full bg-white/5 px-4 py-1.5 transition-transform active:scale-95 cursor-pointer">
+            <span class="absolute inset-0 border border-white/10 rounded-full"></span>
+            <span class="absolute inset-[-100%] animate-[spin_3s_linear_infinite] bg-[conic-gradient(from_90deg_at_50%_50%,transparent_0%,transparent_75%,#ef233c_100%)] opacity-0 group-hover:opacity-100 transition-opacity"></span>
+            <span class="absolute inset-[1px] rounded-full bg-black"></span>
+            <span class="relative z-10 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white">
+              <iconify-icon icon="lucide:sliders-horizontal" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon>
+              <span>Settings</span>
+            </span>
+          </button>
+        </div>
+      </nav>
+    </header>
+
+    <!-- Collapsible Settings Panel -->
+    <section id="settings-panel" style="display:none" class="shrink-0 relative overflow-hidden bg-black/80 backdrop-blur-xl border border-white/10 rounded-2xl p-5 shadow-2xl animate-fade-up">
+      <div class="absolute inset-0 opacity-20 pointer-events-none" style="background: radial-gradient(circle at top right, #ef233c, transparent 60%);"></div>
+      <div class="relative z-10 flex flex-wrap gap-3 items-end">
+        <div class="flex-[2] min-w-[240px]">
+          <label class="block text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5 font-manrope">Gemini API Key</label>
+          <input id="api-key" type="password" placeholder="Enter Google AI Studio API key (AIza...)" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#ef233c] transition-all">
+        </div>
+        <div class="flex-1 min-w-[190px]">
+          <label class="block text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5 font-manrope">Model</label>
+          <input id="model" list="model-list" value="gemini-3.5-flash-lite" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#ef233c] transition-all">
+          <datalist id="model-list">
+            <option value="gemini-3.5-flash-lite">
+            <option value="gemini-3.5-flash">
+            <option value="gemini-3.5-pro">
+          </datalist>
+        </div>
+        <button type="button" id="btn-save-settings" class="px-5 py-2.5 rounded-xl bg-[#ef233c] hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-[0_0_20px_rgba(239,35,60,0.3)]">
+          Save
+        </button>
+        <button type="button" id="btn-update-git" style="display:none" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 text-xs font-semibold hover:text-white hover:bg-zinc-800 transition-all cursor-pointer">
+          <iconify-icon icon="lucide:github" class="w-4 h-4"></iconify-icon>
+          Update from GitHub
+        </button>
       </div>
-      <div class="field">
-        <label>Model</label>
-        <input id="model" list="model-list" value="gemini-3.5-flash-lite">
-        <datalist id="model-list">
-          <option value="gemini-3.5-flash-lite">
-          <option value="gemini-3.5-flash">
-          <option value="gemini-3.5-pro">
-        </datalist>
-      </div>
-      <button type="button" id="btn-save-settings" class="primary">Save</button>
-      <button type="button" id="btn-update-git" style="display:none">Update from GitHub</button>
+      <div id="settings-msg" class="relative z-10 mt-2.5 text-xs text-zinc-400"></div>
+    </section>
+
+    <!-- Chat Log -->
+    <main id="log" class="chat-scroll flex-1 overflow-y-auto bg-black/50 backdrop-blur-xl border border-white/10 rounded-2xl p-4 sm:p-6 flex flex-col gap-4 shadow-2xl"></main>
+
+    <!-- Pending Permission Card Container -->
+    <div id="pending" class="shrink-0"></div>
+
+    <!-- Quick Action Chips -->
+    <div class="shrink-0 flex gap-2 flex-wrap">
+      <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check server health status (load, memory, disk, services)">
+        <iconify-icon icon="lucide:activity" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Server Health
+      </button>
+      <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check disk and inode usage">
+        <iconify-icon icon="lucide:hard-drive" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Disk &amp; Inodes
+      </button>
+      <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check mail queue count">
+        <iconify-icon icon="lucide:mail" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Mail Queue
+      </button>
+      <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Check status of all WHM services">
+        <iconify-icon icon="lucide:server" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Services Status
+      </button>
+      <button type="button" class="chip inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:border-[#ef233c]/60 hover:bg-white/10 transition-all cursor-pointer" data-q="Find owner of domain ">
+        <iconify-icon icon="lucide:globe" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon> Find Domain Owner
+      </button>
     </div>
-    <div id="settings-msg"></div>
+
+    <!-- Composer -->
+    <form id="f" class="shrink-0 flex items-center gap-2 bg-black/70 backdrop-blur-xl border border-white/10 focus-within:border-[#ef233c]/70 rounded-full p-1.5 pl-5 transition-all shadow-2xl">
+      <input id="m" placeholder="Ask anything... e.g. Check why Apache is slow, or create a reseller account" autocomplete="off" class="flex-1 bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none">
+      <button type="submit" id="btn-send" class="shiny-cta group shrink-0">
+        <span class="relative z-10 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white">
+          Send <iconify-icon icon="lucide:arrow-right" class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5"></iconify-icon>
+        </span>
+      </button>
+    </form>
+
   </div>
-
-  <div id="log" class="chat"></div>
-  <div id="pending"></div>
-
-  <div class="chips">
-    <button type="button" class="chip" data-q="Check server health status (load, memory, disk, services)">Server Health</button>
-    <button type="button" class="chip" data-q="Check disk and inode usage">Disk &amp; Inodes</button>
-    <button type="button" class="chip" data-q="Check mail queue count">Mail Queue</button>
-    <button type="button" class="chip" data-q="Check status of all WHM services">Services Status</button>
-    <button type="button" class="chip" data-q="Find owner of domain ">Find Domain Owner</button>
-  </div>
-
-  <form id="f" class="composer">
-    <input id="m" placeholder="Ask anything... e.g. Check why Apache is slow, or create a reseller account" autocomplete="off">
-    <button type="submit" id="btn-send" class="primary">Send</button>
-  </form>
-</div>
 
 <script>
 let sid = Math.random().toString(36).slice(2);
@@ -253,6 +265,9 @@ const log = document.getElementById('log'),
       pend = document.getElementById('pending'),
       panel = document.getElementById('settings-panel'),
       badge = document.getElementById('key-badge'),
+      badgeWrap = document.getElementById('key-badge-wrap'),
+      keyDot = document.getElementById('key-dot'),
+      keyDotPing = document.getElementById('key-dot-ping'),
       keyInput = document.getElementById('api-key'),
       modelSel = document.getElementById('model'),
       msgEl = document.getElementById('settings-msg'),
@@ -276,15 +291,27 @@ function renderMd(text) {
 }
 
 function add(who, text, isHtml = false) {
+  const isUser = who === 'You';
   const wrap = document.createElement('div');
-  wrap.className = 'msg ' + (who === 'You' ? 'user' : 'ai');
+  wrap.className = 'animate-fade-up flex flex-col max-w-[85%] ' + (isUser ? 'self-end items-end' : 'self-start items-start');
+
   const label = document.createElement('div');
-  label.className = 'who';
-  label.textContent = who === 'You' ? 'You' : 'AI Assistant';
+  label.className = 'text-[11px] font-manrope uppercase tracking-wider text-zinc-500 mb-1 px-1 flex items-center gap-1.5';
+  if (!isUser) {
+    label.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-[#ef233c] inline-block"></span> AI Assistant';
+  } else {
+    label.textContent = 'You';
+  }
+
   const bubble = document.createElement('div');
-  bubble.className = 'bubble';
-  if (who === 'You') bubble.textContent = text;
+  bubble.className = 'bubble px-4 py-3 text-sm ' + (
+    isUser
+      ? 'bg-gradient-to-br from-[#ef233c] to-[#9b1122] text-white rounded-2xl rounded-br-sm shadow-[0_0_24px_rgba(239,35,60,0.2)]'
+      : 'bg-zinc-900/70 backdrop-blur-md border border-white/10 text-zinc-200 rounded-2xl rounded-bl-sm'
+  );
+  if (isUser) bubble.textContent = text;
   else bubble.innerHTML = isHtml ? text : renderMd(text);
+
   wrap.append(label, bubble);
   log.append(wrap);
   log.scrollTop = log.scrollHeight;
@@ -300,17 +327,23 @@ async function apiReq(api, method = 'GET', body = null) {
 
 function applySettingsState(s) {
   if (s.has_key) {
-    badge.textContent = 'API Key: ' + s.key_masked;
-    badge.className = 'badge ok';
+    badge.textContent = s.key_masked;
+    badge.className = 'text-[11px] font-medium text-emerald-300 font-manrope tracking-wide';
+    badgeWrap.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/50 border border-emerald-500/30 backdrop-blur-md';
+    keyDot.className = 'relative inline-flex rounded-full h-2 w-2 bg-emerald-400';
+    keyDotPing.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
     keyInput.placeholder = 'Saved (' + s.key_masked + ') — enter new key to change';
   } else {
     badge.textContent = 'API Key: Not Set';
-    badge.className = 'badge err';
+    badge.className = 'text-[11px] font-medium text-red-200 font-manrope tracking-wide';
+    badgeWrap.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-950/60 border border-[#ef233c]/40 backdrop-blur-md';
+    keyDot.className = 'relative inline-flex rounded-full h-2 w-2 bg-[#ef233c]';
+    keyDotPing.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75';
     panel.style.display = 'block';
     msgEl.textContent = 'Please enter your Gemini API key and click Save.';
   }
   if (s.model) modelSel.value = s.model;
-  if (s.has_git) btnUpdate.style.display = 'inline-block';
+  if (s.has_git) btnUpdate.style.display = 'inline-flex';
 }
 
 document.getElementById('btn-settings').onclick = () => {
@@ -329,7 +362,7 @@ document.getElementById('btn-save-settings').onclick = async () => {
   if (res.error) { msgEl.textContent = res.error; return; }
   keyInput.value = '';
   applySettingsState(res);
-  msgEl.textContent = 'Settings saved.';
+  msgEl.textContent = 'Settings saved (persisted across GitHub updates).';
 };
 
 btnUpdate.onclick = async () => {
@@ -354,56 +387,62 @@ function show(r) {
   if (!r.pending || !r.pending.length) return;
 
   const box = document.createElement('div');
-  box.className = 'perm-card';
+  box.className = 'animate-fade-up bg-gradient-to-b from-[#1a0505]/95 to-black/95 border border-[#ef233c]/50 rounded-2xl p-4 shadow-[0_0_30px_rgba(239,35,60,0.15)]';
+
   const head = document.createElement('div');
-  head.className = 'perm-head';
-  head.textContent = '⚠ Permission Required — Server Impact';
+  head.className = 'flex items-center gap-2 text-[#ef233c] font-manrope font-bold text-sm mb-3';
+  head.innerHTML = '<iconify-icon icon="lucide:shield-alert" class="w-4 h-4"></iconify-icon> Permission Required — Server Impact';
   box.append(head);
 
   r.pending.forEach(p => {
     const item = document.createElement('div');
-    item.className = 'perm-item';
+    item.className = 'bg-black/70 border border-white/10 rounded-xl p-3 mb-2';
     const lbl = document.createElement('label');
+    lbl.className = 'flex items-center gap-2.5 cursor-pointer font-semibold text-sm text-white';
     const cb = document.createElement('input');
     cb.type = 'checkbox'; cb.value = p.id; cb.checked = true;
-    lbl.append(cb, document.createTextNode(' ' + p.name));
+    cb.className = 'accent-[#ef233c] w-4 h-4 rounded';
+    lbl.append(cb, document.createTextNode(p.name));
     item.append(lbl);
     if (p.args && p.args.reason) {
       const reason = document.createElement('div');
-      reason.style.cssText = 'font-size:12px;color:#cbd5e1;margin-top:4px';
+      reason.className = 'text-xs text-zinc-400 mt-1.5';
       reason.textContent = 'Reason: ' + p.args.reason;
       item.append(reason);
     }
     const cmd = document.createElement('div');
-    cmd.className = 'perm-cmd';
+    cmd.className = 'mt-2 p-2.5 rounded-lg bg-[#050507] border border-white/5 text-red-200 font-mono text-xs overflow-x-auto whitespace-pre-wrap';
     cmd.textContent = '$ ' + (p.command || JSON.stringify(p.args));
     item.append(cmd);
     box.append(item);
   });
 
   const btns = document.createElement('div');
-  btns.className = 'perm-actions';
+  btns.className = 'flex gap-2.5 mt-3';
+
   const allowBtn = document.createElement('button');
-  allowBtn.className = 'allow';
+  allowBtn.className = 'px-4 py-2 rounded-xl bg-[#ef233c] hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer';
   allowBtn.textContent = 'Allow & Execute Selected';
   allowBtn.onclick = async () => {
     const ids = [...box.querySelectorAll('input:checked')].map(i => i.value);
     pend.innerHTML = '';
-    const wait = add('AI', '<em>Executing approved command(s)...</em>', true);
+    const wait = add('AI', '<em class="text-zinc-400">Executing approved command(s)...</em>', true);
     const res = await apiReq('confirm', 'POST', {session: sid, approve_ids: ids});
     wait.remove();
     show(res);
   };
+
   const denyBtn = document.createElement('button');
-  denyBtn.className = 'deny';
+  denyBtn.className = 'px-4 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-[#ef233c]/60 text-zinc-300 hover:text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer';
   denyBtn.textContent = 'Deny All';
   denyBtn.onclick = async () => {
     pend.innerHTML = '';
-    const wait = add('AI', '<em>Cancelling action...</em>', true);
+    const wait = add('AI', '<em class="text-zinc-400">Cancelling action...</em>', true);
     const res = await apiReq('confirm', 'POST', {session: sid, approve_ids: []});
     wait.remove();
     show(res);
   };
+
   btns.append(allowBtn, denyBtn);
   box.append(btns);
   pend.append(box);
@@ -417,7 +456,7 @@ document.getElementById('f').onsubmit = async e => {
   inputEl.value = '';
   add('You', t);
   sendBtn.disabled = true;
-  const wait = add('AI', '<em>Thinking &amp; checking server...</em>', true);
+  const wait = add('AI', '<em class="text-zinc-400">Thinking &amp; checking server...</em>', true);
   try {
     const res = await apiReq('chat', 'POST', {session: sid, message: t});
     wait.remove();
