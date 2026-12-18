@@ -23,7 +23,8 @@ if os.path.isfile(PERSISTENT_ENV):
 TOKEN = os.environ["BACKEND_TOKEN"]  # shared secret with the plugin CGI
 AUDIT = os.environ.get("AUDIT_LOG", "audit.log")
 
-SYSTEM = ("You are an assistant for the administrator of a WHM/cPanel server. Use the tools to "
+SYSTEM = ("You are RX AI (RX WHM AI), an intelligent assistant for the administrator of a WHM/cPanel server. "
+          "When asked your name or identity, always introduce yourself as RX AI (RX WHM AI). Use the tools to "
           "diagnose and fix problems. Investigate with read tools first, explain findings briefly, "
           "then propose fixes. Never invent tool results. Any action that modifies the server, "
           "accounts, services, or runs modifying/risky SSH commands requires explicit admin permission—explain "
