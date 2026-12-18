@@ -120,10 +120,8 @@ def _oai_call(provider: str, model: str, messages: list[dict], use_tools: bool =
     if not key:
         raise HTTPException(400, f"{provider.upper()} API key is not configured. Open Settings to add it.")
     url = PROVIDERS[provider]["url"]
-    payload: dict = {"model": model, "messages": messages, "max_tokens": 4096}
-    if use_tools:
-        payload["tools"] = _oai_tools()
-        payload["tool_choice"] = "auto"
+    max_tok = 1536 if provider == "groq" else 4096
+    cur_model = model
     headers = {
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
@@ -133,8 +131,12 @@ def _oai_call(provider: str, model: str, messages: list[dict], use_tools: bool =
         headers["HTTP-Referer"] = "https://rx-ai-whm.local"
         headers["X-Title"] = "RX AI WHM"
 
-    data = json.dumps(payload).encode("utf-8")
     for attempt in range(3):
+        payload: dict = {"model": cur_model, "messages": messages, "max_tokens": max_tok}
+        if use_tools:
+            payload["tools"] = _oai_tools()
+            payload["tool_choice"] = "auto"
+        data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(url, data=data, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=120) as resp:
@@ -142,13 +144,13 @@ def _oai_call(provider: str, model: str, messages: list[dict], use_tools: bool =
         except urllib.error.HTTPError as e:
             err_body = e.read().decode(errors="replace")
             if e.code == 400 and use_tools and "tool calling is not supported" in err_body.lower():
-                payload.pop("tools", None)
-                payload.pop("tool_choice", None)
-                data = json.dumps(payload).encode("utf-8")
                 use_tools = False
                 continue
             if attempt < 2 and e.code in (429, 502, 503):
-                time.sleep(1.5 * (attempt + 1))
+                if e.code == 429 and provider == "groq" and cur_model != "openai/gpt-oss-20b":
+                    cur_model = "openai/gpt-oss-20b"
+                    continue
+                time.sleep(2.0 * (attempt + 1))
                 continue
             raise HTTPException(502, f"{provider.upper()} error ({e.code}): {err_body[:400]}")
         except Exception as e:
@@ -521,6 +523,8 @@ def _run_oai_stream(s: dict, provider: str):
                 reason = args.get("reason") or f"Running {name}"
                 yield _ndjson({"type": "cmd", "tool": name, "reason": reason, "command": cmd_preview})
                 out = tools.execute(name, args)
+                if provider == "groq" and len(out) > 2500:
+                    out = "[TRUNCATED FOR GROQ TPM LIMIT]\n" + out[-2500:]
                 audit("read", tool=name, args=args)
                 yield _ndjson({"type": "cmd_done", "tool": name, "command": cmd_preview})
                 tool_msgs.append({"role": "tool", "tool_call_id": call_id, "content": out})
