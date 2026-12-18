@@ -72,10 +72,16 @@ def run_model(s):
     model = _current_model()
     cfg = _config()
     for _ in range(8):
-        try:
-            r = client.models.generate_content(model=model, contents=s["history"], config=cfg)
-        except Exception as e:
-            raise HTTPException(502, f"Gemini error: {e}")
+        r = None
+        for attempt in range(3):
+            try:
+                r = client.models.generate_content(model=model, contents=s["history"], config=cfg)
+                break
+            except Exception as e:
+                if attempt < 2 and ("503" in str(e) or "UNAVAILABLE" in str(e) or "429" in str(e)):
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                raise HTTPException(502, f"Gemini error: {e}")
         content = r.candidates[0].content
         s["history"].append(content)
         calls = [p.function_call for p in content.parts if p.function_call]
