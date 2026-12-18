@@ -8,6 +8,9 @@ cd "$APP"
 git pull --ff-only
 "$APP/venv/bin/pip" install -q -r "$APP/backend/requirements.txt"
 cp "$APP/plugin/ai_assistant.cgi" "$APP/plugin/ui.html" "$CGI/"
+PY3=$(command -v python3 || echo /usr/bin/python3)
+sed -i 's/\r$//' "$CGI/ai_assistant.cgi"
+sed -i "1s|^#!.*|#!$PY3|" "$CGI/ai_assistant.cgi"
 chmod 700 "$CGI/ai_assistant.cgi"
 
 if [ "$1" != "--no-restart" ]; then

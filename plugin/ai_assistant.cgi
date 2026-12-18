@@ -1,4 +1,4 @@
-#!/usr/local/cpanel/3rdparty/bin/python3
+#!/usr/bin/env python3
 # WHM plugin entry. WHM already authenticates root/ACL users before running this CGI.
 # GET (no api) -> chat UI.  ?api=chat|confirm|settings|update -> proxied to local backend.
 import os, sys, json, urllib.request, urllib.error, urllib.parse

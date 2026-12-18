@@ -32,6 +32,9 @@ if [ ! -f /root/.ssh/whm_assistant ]; then
 fi
 
 cp "$APP/plugin/ai_assistant.cgi" "$APP/plugin/ui.html" "$CGI/"
+PY3=$(command -v python3 || echo /usr/bin/python3)
+sed -i 's/\r$//' "$CGI/ai_assistant.cgi"
+sed -i "1s|^#!.*|#!$PY3|" "$CGI/ai_assistant.cgi"
 chmod 700 "$CGI/ai_assistant.cgi"
 
 cat > /etc/systemd/system/whm-ai-assistant.service <<EOF
