@@ -1,56 +1,295 @@
-<div style="max-width:900px;margin:20px auto;font-family:sans-serif">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-    <h2 style="margin:0">AI Server Assistant</h2>
-    <div style="display:flex;align-items:center;gap:10px">
-      <span id="key-badge" style="font-size:12px;padding:4px 8px;border-radius:4px;background:#eee">Checking...</span>
-      <button type="button" id="btn-settings" style="padding:6px 12px;cursor:pointer">Settings</button>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Server Assistant</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface-2: #273449;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #6366f1;
+    --accent-2: #4f46e5;
+    --ok-bg: #064e3b;
+    --ok-fg: #6ee7b7;
+    --warn-bg: #451a03;
+    --warn-border: #f59e0b;
+    --warn-fg: #fcd34d;
+    --err-bg: #450a0a;
+    --err-fg: #fca5a5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .wrap {
+    max-width: 980px;
+    margin: 16px auto;
+    padding: 0 14px;
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 32px);
+    min-height: 580px;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, #6366f1, #06b6d4);
+    display: grid; place-items: center; font-weight: 700; color: #fff; font-size: 14px;
+  }
+  .brand h2 { margin: 0; font-size: 16px; font-weight: 600; }
+  .brand small { display: block; color: var(--muted); font-size: 12px; }
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px;
+    background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+  }
+  .badge.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: #059669; }
+  .badge.err { background: var(--err-bg); color: var(--err-fg); border-color: #dc2626; }
+  button {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    padding: 7px 13px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover { background: #334155; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-2); }
+  button.allow { background: #059669; border-color: #059669; color: #fff; }
+  button.allow:hover { background: #047857; }
+  button.deny { background: transparent; border-color: #ef4444; color: #fca5a5; }
+  button.deny:hover { background: rgba(239,68,68,.15); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+
+  .settings {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+  }
+  .settings-grid { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  .field { flex: 1; min-width: 190px; }
+  .field.wide { flex: 2; min-width: 240px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .field input {
+    width: 100%; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    font-size: 13px;
+  }
+  #settings-msg { margin-top: 8px; font-size: 12px; color: var(--muted); }
+
+  .chat {
+    flex: 1;
+    overflow-y: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .msg { display: flex; flex-direction: column; max-width: 85%; }
+  .msg.user { align-self: flex-end; align-items: flex-end; }
+  .msg.ai { align-self: flex-start; align-items: flex-start; }
+  .msg .who { font-size: 11px; color: var(--muted); margin-bottom: 3px; padding: 0 4px; }
+  .bubble {
+    padding: 10px 14px;
+    border-radius: 12px;
+    word-break: break-word;
+  }
+  .msg.user .bubble {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+    border-bottom-right-radius: 4px;
+  }
+  .msg.ai .bubble {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 4px;
+  }
+  .bubble h3, .bubble h4 { margin: 8px 0 4px; font-size: 14px; color: #e2e8f0; }
+  .bubble p { margin: 4px 0; }
+  .bubble ul { margin: 4px 0 6px 18px; padding: 0; }
+  .bubble li { margin: 2px 0; }
+  .bubble code {
+    background: rgba(15,23,42,.85); padding: 1px 5px; border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #7dd3fc;
+  }
+  .bubble pre {
+    background: #0b1120; border: 1px solid var(--border); padding: 10px;
+    border-radius: 8px; overflow-x: auto; margin: 6px 0;
+  }
+  .bubble pre code { background: none; padding: 0; color: #e2e8f0; }
+
+  .perm-card {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-top: 10px;
+  }
+  .perm-head {
+    display: flex; align-items: center; gap: 8px;
+    color: var(--warn-fg); font-weight: 600; font-size: 14px; margin-bottom: 10px;
+  }
+  .perm-item {
+    background: rgba(15,23,42,.75);
+    border: 1px solid rgba(245,158,11,.35);
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 8px;
+  }
+  .perm-item label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
+  .perm-cmd {
+    margin-top: 6px; padding: 8px; border-radius: 6px;
+    background: #020617; color: #fde68a;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px; overflow-x: auto; white-space: pre-wrap;
+  }
+  .perm-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 8px; }
+  .chip {
+    font-size: 12px; padding: 5px 10px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+  }
+  .chip:hover { color: var(--text); border-color: var(--accent); }
+
+  .composer { display: flex; gap: 8px; }
+  .composer input {
+    flex: 1; padding: 11px 14px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    font-size: 14px; outline: none;
+  }
+  .composer input:focus { border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">AI</div>
+      <div>
+        <h2>AI Server Assistant</h2>
+        <small>WHM / cPanel SSH Automation</small>
+      </div>
+    </div>
+    <div class="actions">
+      <span id="key-badge" class="badge">Checking...</span>
+      <button type="button" id="btn-new">New Chat</button>
+      <button type="button" id="btn-settings">Settings</button>
     </div>
   </div>
 
-  <div id="settings-panel" style="display:none;border:1px solid #ccc;background:#f4f6f8;padding:12px;margin-bottom:12px;border-radius:4px">
-    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end">
-      <label style="flex:2;min-width:220px;display:block;font-size:13px">
-        Gemini API Key
-        <input id="api-key" type="password" placeholder="Enter new Gemini API key" style="width:100%;padding:6px;margin-top:4px;box-sizing:border-box">
-      </label>
-      <label style="flex:1;min-width:160px;display:block;font-size:13px">
-        Model
-        <input id="model" list="model-list" value="gemini-3.5-flash-lite" style="width:100%;padding:6px;margin-top:4px;box-sizing:border-box">
+  <div id="settings-panel" class="settings">
+    <div class="settings-grid">
+      <div class="field wide">
+        <label>Gemini API Key</label>
+        <input id="api-key" type="password" placeholder="Enter Google AI Studio API key (AIza...)">
+      </div>
+      <div class="field">
+        <label>Model</label>
+        <input id="model" list="model-list" value="gemini-3.5-flash-lite">
         <datalist id="model-list">
           <option value="gemini-3.5-flash-lite">
           <option value="gemini-3.5-flash">
           <option value="gemini-3.5-pro">
         </datalist>
-      </label>
-      <button type="button" id="btn-save-settings" style="padding:7px 14px;cursor:pointer">Save</button>
-      <button type="button" id="btn-update-git" style="display:none;padding:7px 14px;cursor:pointer">Update from GitHub</button>
+      </div>
+      <button type="button" id="btn-save-settings" class="primary">Save</button>
+      <button type="button" id="btn-update-git" style="display:none">Update from GitHub</button>
     </div>
-    <div id="settings-msg" style="margin-top:8px;font-size:12px;color:#333"></div>
+    <div id="settings-msg"></div>
   </div>
 
-  <div id="log" style="border:1px solid #ccc;height:420px;overflow:auto;padding:10px;background:#fafafa"></div>
+  <div id="log" class="chat"></div>
   <div id="pending"></div>
-  <form id="f" style="margin-top:10px;display:flex;gap:8px">
-    <input id="m" style="flex:1;padding:8px" placeholder="e.g. Create a reseller account for example.com" autocomplete="off">
-    <button>Send</button>
+
+  <div class="chips">
+    <button type="button" class="chip" data-q="Check server health status (load, memory, disk, services)">Server Health</button>
+    <button type="button" class="chip" data-q="Check disk and inode usage">Disk &amp; Inodes</button>
+    <button type="button" class="chip" data-q="Check mail queue count">Mail Queue</button>
+    <button type="button" class="chip" data-q="Check status of all WHM services">Services Status</button>
+    <button type="button" class="chip" data-q="Find owner of domain ">Find Domain Owner</button>
+  </div>
+
+  <form id="f" class="composer">
+    <input id="m" placeholder="Ask anything... e.g. Check why Apache is slow, or create a reseller account" autocomplete="off">
+    <button type="submit" id="btn-send" class="primary">Send</button>
   </form>
 </div>
+
 <script>
-const sid = Math.random().toString(36).slice(2),
-      log = document.getElementById('log'),
+let sid = Math.random().toString(36).slice(2);
+const log = document.getElementById('log'),
       pend = document.getElementById('pending'),
       panel = document.getElementById('settings-panel'),
       badge = document.getElementById('key-badge'),
       keyInput = document.getElementById('api-key'),
       modelSel = document.getElementById('model'),
       msgEl = document.getElementById('settings-msg'),
-      btnUpdate = document.getElementById('btn-update-git');
+      btnUpdate = document.getElementById('btn-update-git'),
+      inputEl = document.getElementById('m'),
+      sendBtn = document.getElementById('btn-send');
 
-const add = (who, t) => {
-  const d = document.createElement('div'); d.style.cssText = 'margin:8px 0;white-space:pre-wrap';
-  const b = document.createElement('b'); b.textContent = who + ': ';
-  d.append(b, document.createTextNode(t)); log.append(d); log.scrollTop = 1e9;
-};
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+function renderMd(text) {
+  let h = esc(text || '');
+  h = h.replace(/```([\s\S]*?)```/g, (_, c) => `<pre><code>${c.trim()}</code></pre>`);
+  h = h.replace(/`([^`]+)`/g, '<code>$1</code>');
+  h = h.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  h = h.replace(/^### (.+)$/gm, '<h4>$1</h4>');
+  h = h.replace(/^## (.+)$/gm, '<h3>$1</h3>');
+  h = h.replace(/^\* (.+)$/gm, '<li>$1</li>');
+  h = h.replace(/(<li>.*<\/li>\n?)+/g, m => `<ul>${m}</ul>`);
+  h = h.replace(/\n/g, '<br>');
+  return h;
+}
+
+function add(who, text, isHtml = false) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ' + (who === 'You' ? 'user' : 'ai');
+  const label = document.createElement('div');
+  label.className = 'who';
+  label.textContent = who === 'You' ? 'You' : 'AI Assistant';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  if (who === 'You') bubble.textContent = text;
+  else bubble.innerHTML = isHtml ? text : renderMd(text);
+  wrap.append(label, bubble);
+  log.append(wrap);
+  log.scrollTop = log.scrollHeight;
+  return wrap;
+}
 
 async function apiReq(api, method = 'GET', body = null) {
   const opts = {method};
@@ -62,22 +301,26 @@ async function apiReq(api, method = 'GET', body = null) {
 function applySettingsState(s) {
   if (s.has_key) {
     badge.textContent = 'API Key: ' + s.key_masked;
-    badge.style.background = '#d4edda'; badge.style.color = '#155724';
+    badge.className = 'badge ok';
     keyInput.placeholder = 'Saved (' + s.key_masked + ') — enter new key to change';
   } else {
     badge.textContent = 'API Key: Not Set';
-    badge.style.background = '#f8d7da'; badge.style.color = '#721c24';
+    badge.className = 'badge err';
     panel.style.display = 'block';
     msgEl.textContent = 'Please enter your Gemini API key and click Save.';
   }
-  if (s.model) {
-    modelSel.value = s.model;
-  }
+  if (s.model) modelSel.value = s.model;
   if (s.has_git) btnUpdate.style.display = 'inline-block';
 }
 
 document.getElementById('btn-settings').onclick = () => {
-  panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+  panel.style.display = panel.style.display === 'none' || !panel.style.display ? 'block' : 'none';
+};
+
+document.getElementById('btn-new').onclick = () => {
+  sid = Math.random().toString(36).slice(2);
+  log.innerHTML = ''; pend.innerHTML = '';
+  add('AI', 'New session started. How can I help with your server?');
 };
 
 document.getElementById('btn-save-settings').onclick = async () => {
@@ -92,36 +335,104 @@ document.getElementById('btn-save-settings').onclick = async () => {
 btnUpdate.onclick = async () => {
   msgEl.textContent = 'Pulling latest version from GitHub...';
   const res = await apiReq('update', 'POST', {});
-  msgEl.textContent = res.error ? res.error : 'Updated! Reloading in 3s... (' + (res.output || 'ok') + ')';
+  msgEl.textContent = res.error ? res.error : 'Updated! Reloading in 3s...';
   if (!res.error) setTimeout(() => location.reload(), 3000);
 };
 
+document.querySelectorAll('.chip').forEach(ch => {
+  ch.onclick = () => {
+    const q = ch.getAttribute('data-q');
+    inputEl.value = q;
+    inputEl.focus();
+    if (!q.endsWith(' ')) document.getElementById('f').requestSubmit();
+  };
+});
+
 function show(r) {
-  add('AI', r.reply); pend.innerHTML = '';
+  add('AI', r.reply);
+  pend.innerHTML = '';
   if (!r.pending || !r.pending.length) return;
-  const box = document.createElement('div'); box.style.cssText = 'border:2px solid #e67e22;padding:10px;margin-top:10px';
+
+  const box = document.createElement('div');
+  box.className = 'perm-card';
+  const head = document.createElement('div');
+  head.className = 'perm-head';
+  head.textContent = '⚠ Permission Required — Server Impact';
+  box.append(head);
+
   r.pending.forEach(p => {
-    const l = document.createElement('label'); l.style.display = 'block';
-    const c = document.createElement('input'); c.type = 'checkbox'; c.value = p.id; c.checked = true;
-    const a = Object.assign({}, p.args); if (a.password) a.password = '********';
-    l.append(c, ' ' + p.name + ' ' + JSON.stringify(a)); box.append(l);
+    const item = document.createElement('div');
+    item.className = 'perm-item';
+    const lbl = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.value = p.id; cb.checked = true;
+    lbl.append(cb, document.createTextNode(' ' + p.name));
+    item.append(lbl);
+    if (p.args && p.args.reason) {
+      const reason = document.createElement('div');
+      reason.style.cssText = 'font-size:12px;color:#cbd5e1;margin-top:4px';
+      reason.textContent = 'Reason: ' + p.args.reason;
+      item.append(reason);
+    }
+    const cmd = document.createElement('div');
+    cmd.className = 'perm-cmd';
+    cmd.textContent = '$ ' + (p.command || JSON.stringify(p.args));
+    item.append(cmd);
+    box.append(item);
   });
-  const ok = document.createElement('button'); ok.textContent = 'Execute selected';
-  ok.onclick = async () => {
+
+  const btns = document.createElement('div');
+  btns.className = 'perm-actions';
+  const allowBtn = document.createElement('button');
+  allowBtn.className = 'allow';
+  allowBtn.textContent = 'Allow & Execute Selected';
+  allowBtn.onclick = async () => {
     const ids = [...box.querySelectorAll('input:checked')].map(i => i.value);
     pend.innerHTML = '';
-    show(await apiReq('confirm', 'POST', {session: sid, approve_ids: ids}));
+    const wait = add('AI', '<em>Executing approved command(s)...</em>', true);
+    const res = await apiReq('confirm', 'POST', {session: sid, approve_ids: ids});
+    wait.remove();
+    show(res);
   };
-  box.append(ok); pend.append(box);
+  const denyBtn = document.createElement('button');
+  denyBtn.className = 'deny';
+  denyBtn.textContent = 'Deny All';
+  denyBtn.onclick = async () => {
+    pend.innerHTML = '';
+    const wait = add('AI', '<em>Cancelling action...</em>', true);
+    const res = await apiReq('confirm', 'POST', {session: sid, approve_ids: []});
+    wait.remove();
+    show(res);
+  };
+  btns.append(allowBtn, denyBtn);
+  box.append(btns);
+  pend.append(box);
+  log.scrollTop = log.scrollHeight;
 }
 
 document.getElementById('f').onsubmit = async e => {
   e.preventDefault();
-  const m = document.getElementById('m'), t = m.value.trim();
+  const t = inputEl.value.trim();
   if (!t) return;
-  m.value = ''; add('You', t);
-  show(await apiReq('chat', 'POST', {session: sid, message: t}));
+  inputEl.value = '';
+  add('You', t);
+  sendBtn.disabled = true;
+  const wait = add('AI', '<em>Thinking &amp; checking server...</em>', true);
+  try {
+    const res = await apiReq('chat', 'POST', {session: sid, message: t});
+    wait.remove();
+    show(res);
+  } catch (err) {
+    wait.remove();
+    add('AI', 'Request failed: ' + err);
+  } finally {
+    sendBtn.disabled = false;
+    inputEl.focus();
+  }
 };
 
+add('AI', 'Hello! I am ready to help manage your WHM server. Read-only checks run automatically; any server-modifying action will ask for your permission first.');
 apiReq('settings').then(applySettingsState);
 </script>
+</body>
+</html>

@@ -22,7 +22,9 @@ AUDIT = os.environ.get("AUDIT_LOG", "audit.log")
 
 SYSTEM = ("You are an assistant for the administrator of a WHM/cPanel server. Use the tools to "
           "diagnose and fix problems. Investigate with read tools first, explain findings briefly, "
-          "then propose fixes. Never invent tool results. Write tools require admin confirmation.")
+          "then propose fixes. Never invent tool results. Any action that modifies the server, "
+          "accounts, services, or runs custom SSH commands requires explicit admin permission—explain "
+          "the impact clearly before requesting approval.")
 
 app = FastAPI()
 sessions: dict[str, dict] = {}  # sid -> {"history": [...], "pending": [...]}
@@ -91,14 +93,22 @@ def run_model(s):
         for c in calls:
             args = dict(c.args or {})
             if tools.needs_confirm(c.name):
-                pending.append({"id": uuid.uuid4().hex[:8], "name": c.name, "args": args})
+                pending.append({
+                    "id": uuid.uuid4().hex[:8],
+                    "name": c.name,
+                    "args": {k: ("********" if k == "password" else v) for k, v in args.items()},
+                    "raw_args": args,
+                    "command": tools.preview(c.name, args),
+                })
             else:
                 out = tools.execute(c.name, args)
                 audit("read", tool=c.name, args=args)
                 results.append(types.Part.from_function_response(name=c.name, response={"output": out}))
         if pending:
             s["pending"], s["partial"] = pending, results
-            return {"reply": "These actions need your confirmation.", "pending": pending}
+            note = "".join(p.text for p in content.parts if p.text).strip()
+            ui_pending = [{k: v for k, v in p.items() if k != "raw_args"} for p in pending]
+            return {"reply": note or "Permission required before executing the server action below.", "pending": ui_pending}
         s["history"].append(types.Content(role="user", parts=results))
     return {"reply": "Stopped: too many tool steps.", "pending": []}
 
@@ -179,9 +189,10 @@ def confirm(b: Confirm, x_token: str = Header("")):
         raise HTTPException(404, "nothing pending")
     parts = list(s.pop("partial", []))
     for p in s["pending"]:
+        raw = p.get("raw_args", p["args"])
         if p["id"] in b.approve_ids:
-            out = tools.execute(p["name"], p["args"])
-            audit("write", tool=p["name"], args={k: ("***" if k == "password" else v) for k, v in p["args"].items()}, result=out[:500])
+            out = tools.execute(p["name"], raw)
+            audit("write", tool=p["name"], args=p["args"], result=out[:500])
         else:
             out = "USER DENIED this action."
             audit("denied", tool=p["name"])

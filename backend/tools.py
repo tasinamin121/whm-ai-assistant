@@ -119,7 +119,19 @@ TOOLS = {
     "clear_mail_queue": (True, lambda a: "exipick -i | xargs -r exim -Mrm"),
     "unblock_ip": (True, lambda a: f"csf -dr {_v(_IP, a['ip'], 'ip')}"),
     "renew_autossl": (True, lambda a: f"/usr/local/cpanel/bin/autossl_check --user={_v(_USER, a['username'], 'username')}"),
+    "run_ssh_command": (True, lambda a: a["command"].strip()),
 }
+
+
+def preview(name: str, args: dict) -> str:
+    """Return a safe human-readable command preview (masking passwords) for approval UI."""
+    if name not in TOOLS:
+        return f"unknown tool: {name}"
+    try:
+        safe = {k: ("********" if k == "password" else v) for k, v in args.items()}
+        return TOOLS[name][1](safe)
+    except Exception as e:
+        return f"{name}({args}) [validation error: {e}]"
 
 
 def execute(name: str, args: dict) -> str:
@@ -168,4 +180,6 @@ DECLARATIONS = [
     _decl("clear_mail_queue", "Delete ALL queued mail (needs confirmation).", {}, []),
     _decl("unblock_ip", "Remove an IP from CSF deny list (needs confirmation).", {"ip": "IPv4"}, ["ip"]),
     _decl("renew_autossl", "Run AutoSSL check for a user (needs confirmation).", {"username": "user"}, ["username"]),
+    _decl("run_ssh_command", "Run a custom SSH shell command on the server for advanced diagnostics or fixes (ALWAYS requires admin approval).",
+          {"command": "exact bash command to run", "reason": "brief explanation of why and its server impact"}, ["command", "reason"]),
 ]
