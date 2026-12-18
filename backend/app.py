@@ -5,6 +5,8 @@ import json
 import os
 import subprocess
 import time
+import urllib.error
+import urllib.request
 import uuid
 from dotenv import load_dotenv, set_key
 from fastapi import FastAPI, Header, HTTPException
@@ -46,23 +48,107 @@ sessions: dict[str, dict] = {}  # sid -> {"history": [...], "pending": [...]}
 _client: genai.Client | None = None
 
 
-def _current_key() -> str:
-    k = os.environ.get("GEMINI_API_KEY", "").strip()
+PROVIDERS = {
+    "gemini": {"env": "GEMINI_API_KEY", "default_model": "gemini-3.5-flash-lite"},
+    "groq": {
+        "env": "GROQ_API_KEY",
+        "default_model": "llama-3.3-70b-versatile",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+    },
+    "openrouter": {
+        "env": "OPENROUTER_API_KEY",
+        "default_model": "meta-llama/llama-3.3-70b-instruct:free",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+    },
+}
+
+
+def _current_provider() -> str:
+    p = os.environ.get("AI_PROVIDER", "gemini").strip().lower()
+    return p if p in PROVIDERS else "gemini"
+
+
+def _provider_key(provider: str | None = None) -> str:
+    p = provider or _current_provider()
+    env_name = PROVIDERS[p]["env"]
+    k = os.environ.get(env_name, "").strip()
     return "" if k in ("", "your-gemini-key") else k
 
 
+def _current_key() -> str:
+    return _provider_key(_current_provider())
+
+
 def _current_model() -> str:
-    return os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
+    p = _current_provider()
+    m = os.environ.get("AI_MODEL", "").strip() or os.environ.get("GEMINI_MODEL", "").strip()
+    return m or PROVIDERS[p]["default_model"]
+
+
+def _mask_key(key: str) -> str:
+    return f"{key[:4]}...{key[-4:]}" if len(key) > 8 else ("****" if key else "")
 
 
 def get_client() -> genai.Client:
     global _client
-    key = _current_key()
+    key = _provider_key("gemini")
     if not key:
         raise HTTPException(400, "Gemini API key is not configured. Open Settings to add it.")
     if _client is None:
         _client = genai.Client(api_key=key)
     return _client
+
+
+def _oai_tools() -> list[dict]:
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": d["name"],
+                "description": d["description"],
+                "parameters": d["parameters"],
+            },
+        }
+        for d in tools.DECLARATIONS
+    ]
+
+
+def _oai_call(provider: str, model: str, messages: list[dict], use_tools: bool = True) -> dict:
+    key = _provider_key(provider)
+    if not key:
+        raise HTTPException(400, f"{provider.upper()} API key is not configured. Open Settings to add it.")
+    url = PROVIDERS[provider]["url"]
+    payload: dict = {"model": model, "messages": messages, "max_tokens": 4096}
+    if use_tools:
+        payload["tools"] = _oai_tools()
+        payload["tool_choice"] = "auto"
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+        "User-Agent": "RX-AI-WHM/1.0",
+    }
+    if provider == "openrouter":
+        headers["HTTP-Referer"] = "https://rx-ai-whm.local"
+        headers["X-Title"] = "RX AI WHM"
+
+    data = json.dumps(payload).encode("utf-8")
+    for attempt in range(3):
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode(errors="replace")
+            if attempt < 2 and e.code in (429, 502, 503):
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise HTTPException(502, f"{provider.upper()} error ({e.code}): {err_body[:400]}")
+        except Exception as e:
+            if attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise HTTPException(502, f"{provider.upper()} error: {e}")
+    raise HTTPException(502, f"{provider.upper()} request failed")
 
 
 def _config() -> types.GenerateContentConfig:
@@ -83,12 +169,29 @@ def auth(tok):
         raise HTTPException(401, "bad token")
 
 
+def _summarize_limit(client: genai.Client, model: str, s: dict) -> str:
+    """Ask the model to summarize findings so far if the tool-step cap is reached."""
+    try:
+        s["history"].append(types.Content(
+            role="user",
+            parts=[types.Part(text="You reached the step limit. Summarize what you found so far and the exact next step to take. Do not call any tools.")],
+        ))
+        r = client.models.generate_content(
+            model=model,
+            contents=s["history"],
+            config=types.GenerateContentConfig(system_instruction=SYSTEM),
+        )
+        return (r.text or "").strip() or "Reached step limit; please say 'continue' to proceed."
+    except Exception:
+        return "Reached step limit; please say 'continue' to proceed."
+
+
 def run_model(s):
     """Loop: model -> auto-run read tools -> stop on write tools (pending) or final text."""
     client = get_client()
     model = _current_model()
     cfg = _config()
-    for _ in range(8):
+    for _ in range(20):
         r = None
         for attempt in range(3):
             try:
@@ -125,7 +228,7 @@ def run_model(s):
             ui_pending = [{k: v for k, v in p.items() if k != "raw_args"} for p in pending]
             return {"reply": note or "Permission required before executing the server action below.", "pending": ui_pending}
         s["history"].append(types.Content(role="user", parts=results))
-    return {"reply": "Stopped: too many tool steps.", "pending": []}
+    return {"reply": _summarize_limit(client, model, s), "pending": []}
 
 
 class ImageItem(BaseModel):
@@ -151,6 +254,7 @@ class Confirm(BaseModel):
 
 
 class SettingsUpdate(BaseModel):
+    provider: str = ""
     api_key: str = ""
     model: str = ""
 
@@ -169,10 +273,21 @@ class ExplainReq(BaseModel):
 @app.get("/settings")
 def get_settings(x_token: str = Header("")):
     auth(x_token)
+    prov = _current_provider()
     key = _current_key()
-    masked = f"{key[:4]}...{key[-4:]}" if len(key) > 8 else ("****" if key else "")
     has_git = os.path.isdir(os.path.join(ROOT_DIR, ".git"))
-    return {"has_key": bool(key), "key_masked": masked, "model": _current_model(), "has_git": has_git}
+    keys_info = {
+        p: {"has_key": bool(_provider_key(p)), "masked": _mask_key(_provider_key(p))}
+        for p in PROVIDERS
+    }
+    return {
+        "provider": prov,
+        "has_key": bool(key),
+        "key_masked": _mask_key(key),
+        "model": _current_model(),
+        "keys": keys_info,
+        "has_git": has_git,
+    }
 
 
 @app.post("/settings")
@@ -195,20 +310,29 @@ def update_settings(b: SettingsUpdate, x_token: str = Header("")):
     except OSError:
         can_persist = False
 
+    def _save_env(k: str, v: str):
+        set_key(ENV_FILE, k, v, quote_mode="never")
+        if can_persist:
+            set_key(PERSISTENT_ENV, k, v, quote_mode="never")
+        os.environ[k] = v
+
+    prov = b.provider.strip().lower()
+    if prov in PROVIDERS:
+        _save_env("AI_PROVIDER", prov)
+    else:
+        prov = _current_provider()
+
     if b.api_key.strip():
         key = b.api_key.strip()
-        set_key(ENV_FILE, "GEMINI_API_KEY", key, quote_mode="never")
-        if can_persist:
-            set_key(PERSISTENT_ENV, "GEMINI_API_KEY", key, quote_mode="never")
-        os.environ["GEMINI_API_KEY"] = key
-        _client = None
+        _save_env(PROVIDERS[prov]["env"], key)
+        if prov == "gemini":
+            _client = None
     if b.model.strip():
         model = b.model.strip()
-        set_key(ENV_FILE, "GEMINI_MODEL", model, quote_mode="never")
-        if can_persist:
-            set_key(PERSISTENT_ENV, "GEMINI_MODEL", model, quote_mode="never")
-        os.environ["GEMINI_MODEL"] = model
-    audit("settings_updated", model=_current_model(), key_changed=bool(b.api_key.strip()))
+        _save_env("AI_MODEL", model)
+        if prov == "gemini":
+            _save_env("GEMINI_MODEL", model)
+    audit("settings_updated", provider=prov, model=_current_model(), key_changed=bool(b.api_key.strip()))
     return get_settings(x_token)
 
 
@@ -249,9 +373,32 @@ def _build_user_parts(message: str, images: list[ImageItem]) -> list[types.Part]
     return parts
 
 
+def _build_oai_user_content(message: str, images: list[ImageItem]):
+    text = (message or "").strip()
+    if not images:
+        return text or "Hello"
+    content = [{"type": "text", "text": text or "Analyze the attached image(s) and help accordingly."}]
+    for img in images[:5]:
+        mime = (img.mime_type or "image/png").split(";")[0].strip()
+        content.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{img.data_b64}"}})
+    return content
+
+
 def _resolve_skipped_pending(s: dict):
     """If user sends a new message while actions are pending, mark them skipped so 409 never blocks."""
     if not s.get("pending"):
+        return
+    if s.get("pending_provider") in ("groq", "openrouter"):
+        msgs = s.setdefault("oai_history", [{"role": "system", "content": SYSTEM}])
+        msgs.extend(s.pop("oai_partial", []))
+        for p in s["pending"]:
+            msgs.append({
+                "role": "tool",
+                "tool_call_id": p["call_id"],
+                "content": "USER SKIPPED / DID NOT APPROVE this action (moved on to a new question).",
+            })
+            audit("skipped", tool=p["name"])
+        s["pending"] = []
         return
     parts = list(s.pop("partial", []))
     for p in s["pending"]:
@@ -267,14 +414,107 @@ def _resolve_skipped_pending(s: dict):
 
 def _rehydrate_history(s: dict, history: list[HistoryItem]):
     """Restore conversation context if backend session was cleared (e.g. after service restart)."""
-    if s["history"] or not history:
+    if not history:
         return
-    for item in history[-24:]:
-        txt = (item.text or "").strip()
-        if not txt:
-            continue
-        role = "user" if item.role == "user" else "model"
-        s["history"].append(types.Content(role=role, parts=[types.Part(text=txt)]))
+    if not s["history"]:
+        for item in history[-24:]:
+            txt = (item.text or "").strip()
+            if not txt:
+                continue
+            role = "user" if item.role == "user" else "model"
+            s["history"].append(types.Content(role=role, parts=[types.Part(text=txt)]))
+    if not s.get("oai_history"):
+        oai = [{"role": "system", "content": SYSTEM}]
+        for item in history[-24:]:
+            txt = (item.text or "").strip()
+            if not txt:
+                continue
+            oai.append({"role": "user" if item.role == "user" else "assistant", "content": txt})
+        s["oai_history"] = oai
+
+
+def _run_oai_stream(s: dict, provider: str):
+    """Yield NDJSON events for Groq / OpenRouter OpenAI-compatible tool-calling loop."""
+    model = _current_model()
+    msgs = s.setdefault("oai_history", [{"role": "system", "content": SYSTEM}])
+    for step in range(20):
+        yield _ndjson({"type": "status", "text": "Analyzing request..." if step == 0 else "Evaluating command output..."})
+        try:
+            resp = _oai_call(provider, model, msgs, use_tools=True)
+        except HTTPException as e:
+            yield _ndjson({"type": "done", "reply": f"Error ({e.status_code}): {e.detail}", "pending": []})
+            return
+
+        msg = (resp.get("choices") or [{}])[0].get("message") or {}
+        assistant_msg = {"role": "assistant", "content": msg.get("content") or ""}
+        tcalls = msg.get("tool_calls") or []
+        if tcalls:
+            assistant_msg["tool_calls"] = tcalls
+        msgs.append(assistant_msg)
+
+        text_note = (msg.get("content") or "").strip()
+        if tcalls and text_note:
+            yield _ndjson({"type": "thought", "text": text_note})
+        if not tcalls:
+            yield _ndjson({"type": "done", "reply": text_note, "pending": []})
+            return
+
+        tool_msgs, pending = [], []
+        for tc in tcalls:
+            fn = tc.get("function") or {}
+            name = fn.get("name", "")
+            try:
+                args = json.loads(fn.get("arguments") or "{}")
+            except Exception:
+                args = {}
+            cmd_preview = tools.preview(name, args)
+            call_id = tc.get("id") or uuid.uuid4().hex[:8]
+            if tools.needs_confirm(name, args):
+                pending.append({
+                    "id": uuid.uuid4().hex[:8],
+                    "call_id": call_id,
+                    "name": name,
+                    "args": {k: ("********" if k == "password" else v) for k, v in args.items()},
+                    "raw_args": args,
+                    "command": cmd_preview,
+                })
+            else:
+                reason = args.get("reason") or f"Running {name}"
+                yield _ndjson({"type": "cmd", "tool": name, "reason": reason, "command": cmd_preview})
+                out = tools.execute(name, args)
+                audit("read", tool=name, args=args)
+                yield _ndjson({"type": "cmd_done", "tool": name, "command": cmd_preview})
+                tool_msgs.append({"role": "tool", "tool_call_id": call_id, "content": out})
+
+        if pending:
+            s["pending"] = pending
+            s["pending_provider"] = provider
+            s["oai_partial"] = tool_msgs
+            ui_pending = [{k: v for k, v in p.items() if k not in ("raw_args", "call_id")} for p in pending]
+            yield _ndjson({"type": "done", "reply": text_note or "Permission required before executing the server action below.", "pending": ui_pending})
+            return
+        msgs.extend(tool_msgs)
+
+    yield _ndjson({"type": "status", "text": "Summarizing findings..."})
+    try:
+        msgs.append({"role": "user", "content": "You reached the step limit. Summarize what you found so far and the exact next step. Do not call any tools."})
+        resp = _oai_call(provider, model, msgs, use_tools=False)
+        summary = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        yield _ndjson({"type": "done", "reply": summary.strip() or "Reached step limit; please say 'continue' to proceed.", "pending": []})
+    except Exception:
+        yield _ndjson({"type": "done", "reply": "Reached step limit; please say 'continue' to proceed.", "pending": []})
+
+
+def _collect_stream_final(gen) -> dict:
+    final = {"reply": "", "pending": []}
+    for line in gen:
+        try:
+            ev = json.loads(line)
+            if ev.get("type") == "done":
+                final = {"reply": ev.get("reply", ""), "pending": ev.get("pending", [])}
+        except Exception:
+            pass
+    return final
 
 
 @app.post("/chat")
@@ -283,8 +523,14 @@ def chat(b: Chat, x_token: str = Header("")):
     s = sessions.setdefault(b.session, {"history": [], "pending": []})
     _resolve_skipped_pending(s)
     _rehydrate_history(s, b.history)
+    prov = _current_provider()
+    audit("chat", provider=prov, message=b.message, image_count=len(b.images))
+    if prov in ("groq", "openrouter"):
+        s.setdefault("oai_history", [{"role": "system", "content": SYSTEM}]).append(
+            {"role": "user", "content": _build_oai_user_content(b.message, b.images)}
+        )
+        return _collect_stream_final(_run_oai_stream(s, prov))
     s["history"].append(types.Content(role="user", parts=_build_user_parts(b.message, b.images)))
-    audit("chat", message=b.message, image_count=len(b.images))
     return run_model(s)
 
 
@@ -301,7 +547,7 @@ def run_model_stream(s):
         return
     model = _current_model()
     cfg = _config()
-    for step in range(8):
+    for step in range(20):
         yield _ndjson({"type": "status", "text": "Analyzing request..." if step == 0 else "Evaluating command output..."})
         r = None
         for attempt in range(3):
@@ -353,7 +599,8 @@ def run_model_stream(s):
             yield _ndjson({"type": "done", "reply": note or "Permission required before executing the server action below.", "pending": ui_pending})
             return
         s["history"].append(types.Content(role="user", parts=results))
-    yield _ndjson({"type": "done", "reply": "Stopped: too many tool steps.", "pending": []})
+    yield _ndjson({"type": "status", "text": "Summarizing findings..."})
+    yield _ndjson({"type": "done", "reply": _summarize_limit(client, model, s), "pending": []})
 
 
 @app.post("/chat_stream")
@@ -362,8 +609,14 @@ def chat_stream(b: Chat, x_token: str = Header("")):
     s = sessions.setdefault(b.session, {"history": [], "pending": []})
     _resolve_skipped_pending(s)
     _rehydrate_history(s, b.history)
+    prov = _current_provider()
+    audit("chat", provider=prov, message=b.message, image_count=len(b.images))
+    if prov in ("groq", "openrouter"):
+        s.setdefault("oai_history", [{"role": "system", "content": SYSTEM}]).append(
+            {"role": "user", "content": _build_oai_user_content(b.message, b.images)}
+        )
+        return StreamingResponse(_run_oai_stream(s, prov), media_type="application/x-ndjson")
     s["history"].append(types.Content(role="user", parts=_build_user_parts(b.message, b.images)))
-    audit("chat", message=b.message, image_count=len(b.images))
     return StreamingResponse(run_model_stream(s), media_type="application/x-ndjson")
 
 
@@ -375,6 +628,25 @@ def confirm_stream(b: Confirm, x_token: str = Header("")):
         raise HTTPException(404, "nothing pending")
 
     def _gen():
+        p_prov = s.pop("pending_provider", "gemini")
+        if p_prov in ("groq", "openrouter"):
+            tool_msgs = list(s.pop("oai_partial", []))
+            for p in s["pending"]:
+                raw = p.get("raw_args", p["args"])
+                if p["id"] in b.approve_ids:
+                    yield _ndjson({"type": "cmd", "tool": p["name"], "reason": "Executing approved action", "command": p.get("command", "")})
+                    out = tools.execute(p["name"], raw)
+                    audit("write", tool=p["name"], args=p["args"], result=out[:500])
+                    yield _ndjson({"type": "cmd_done", "tool": p["name"], "command": p.get("command", "")})
+                else:
+                    out = "USER DENIED this action."
+                    audit("denied", tool=p["name"])
+                tool_msgs.append({"role": "tool", "tool_call_id": p["call_id"], "content": out})
+            s["pending"] = []
+            s.setdefault("oai_history", [{"role": "system", "content": SYSTEM}]).extend(tool_msgs)
+            yield from _run_oai_stream(s, p_prov)
+            return
+
         parts = list(s.pop("partial", []))
         for p in s["pending"]:
             raw = p.get("raw_args", p["args"])
@@ -425,7 +697,6 @@ def transcribe_audio(b: Transcribe, x_token: str = Header("")):
 @app.post("/explain")
 def explain_command(b: ExplainReq, x_token: str = Header("")):
     auth(x_token)
-    client = get_client()
     prompt = (
         "You are RX AI (WHM/cPanel server expert). A server admin is deciding whether to approve this command.\n"
         f"Tool: {b.name}\n"
@@ -437,9 +708,17 @@ def explain_command(b: ExplainReq, x_token: str = Header("")):
         "3. কী রিস্ক আছে বা কী সমস্যা হতে পারে (Risks)\n"
         "Keep it short, clear, and practical (4-6 bullet points max)."
     )
+    prov = _current_provider()
     try:
+        if prov in ("groq", "openrouter"):
+            resp = _oai_call(prov, _current_model(), [{"role": "user", "content": prompt}], use_tools=False)
+            text = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+            return {"explanation": text.strip()}
+        client = get_client()
         r = client.models.generate_content(model=_current_model(), contents=[prompt])
         return {"explanation": (r.text or "").strip()}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(502, f"Explain error: {e}")
 
@@ -450,6 +729,21 @@ def confirm(b: Confirm, x_token: str = Header("")):
     s = sessions.get(b.session)
     if not s or not s["pending"]:
         raise HTTPException(404, "nothing pending")
+    p_prov = s.pop("pending_provider", "gemini")
+    if p_prov in ("groq", "openrouter"):
+        tool_msgs = list(s.pop("oai_partial", []))
+        for p in s["pending"]:
+            raw = p.get("raw_args", p["args"])
+            if p["id"] in b.approve_ids:
+                out = tools.execute(p["name"], raw)
+                audit("write", tool=p["name"], args=p["args"], result=out[:500])
+            else:
+                out = "USER DENIED this action."
+                audit("denied", tool=p["name"])
+            tool_msgs.append({"role": "tool", "tool_call_id": p["call_id"], "content": out})
+        s["pending"] = []
+        s.setdefault("oai_history", [{"role": "system", "content": SYSTEM}]).extend(tool_msgs)
+        return _collect_stream_final(_run_oai_stream(s, p_prov))
     parts = list(s.pop("partial", []))
     for p in s["pending"]:
         raw = p.get("raw_args", p["args"])

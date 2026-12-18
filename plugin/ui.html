@@ -278,9 +278,17 @@
         <div class="max-w-4xl mx-auto relative overflow-hidden bg-black/85 backdrop-blur-xl border border-white/10 rounded-2xl p-4 sm:p-5 shadow-2xl animate-fade-up">
           <div class="absolute inset-0 opacity-20 pointer-events-none" style="background: radial-gradient(circle at top right, #ef233c, transparent 60%);"></div>
           <div class="relative z-10 flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:items-end">
-            <div class="w-full sm:flex-[2] sm:min-w-[220px]">
-              <label class="block text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5 font-manrope">Gemini API Key</label>
-              <input id="api-key" type="password" placeholder="Enter Google AI Studio API key (AIza...)" class="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#ef233c] transition-all">
+            <div class="w-full sm:w-44">
+              <label class="block text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5 font-manrope">AI Provider</label>
+              <select id="provider" class="w-full bg-zinc-950 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#ef233c] transition-all">
+                <option value="gemini">Gemini (Google)</option>
+                <option value="groq">Groq (Free &amp; Fast)</option>
+                <option value="openrouter">OpenRouter (Free Models)</option>
+              </select>
+            </div>
+            <div class="w-full sm:flex-[2] sm:min-w-[200px]">
+              <label id="api-key-label" class="block text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5 font-manrope">API Key</label>
+              <input id="api-key" type="password" placeholder="Enter API key..." class="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-[#ef233c] transition-all">
             </div>
             <div class="w-full sm:flex-1 sm:min-w-[180px]">
               <label class="block text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1.5 font-manrope">Model</label>
@@ -734,22 +742,60 @@ async function apiReq(api, method = 'GET', body = null) {
   return r.json();
 }
 
+const PROVIDER_META = {
+  gemini: {
+    label: 'Gemini API Key',
+    ph: 'Enter Google AI Studio API key (AIza...)',
+    models: ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.5-pro'],
+  },
+  groq: {
+    label: 'Groq API Key',
+    ph: 'Enter Groq API key (gsk_...)',
+    models: ['llama-3.3-70b-versatile', 'meta-llama/llama-4-scout-17b-16e-instruct', 'qwen/qwen3-32b'],
+  },
+  openrouter: {
+    label: 'OpenRouter API Key',
+    ph: 'Enter OpenRouter API key (sk-or-...)',
+    models: ['meta-llama/llama-3.3-70b-instruct:free', 'deepseek/deepseek-chat-v3-0324:free', 'qwen/qwen-2.5-72b-instruct:free'],
+  },
+};
+const providerSel = document.getElementById('provider');
+const apiKeyLabel = document.getElementById('api-key-label');
+const modelList = document.getElementById('model-list');
+let cachedKeys = {};
+
+function syncProviderUI(prov, setDefaultModel = false) {
+  const meta = PROVIDER_META[prov] || PROVIDER_META.gemini;
+  apiKeyLabel.textContent = meta.label;
+  const kInfo = cachedKeys[prov];
+  keyInput.placeholder = (kInfo && kInfo.has_key)
+    ? `Saved (${kInfo.masked}) — enter new key to change`
+    : meta.ph;
+  modelList.innerHTML = meta.models.map(m => `<option value="${m}">`).join('');
+  if (setDefaultModel) modelSel.value = meta.models[0];
+}
+
+providerSel.onchange = () => syncProviderUI(providerSel.value, true);
+
 function applySettingsState(s) {
+  const prov = s.provider || 'gemini';
+  cachedKeys = s.keys || {};
+  providerSel.value = prov;
+  syncProviderUI(prov, false);
   if (s.has_key) {
-    badge.textContent = s.key_masked;
+    badge.textContent = prov.toUpperCase() + ' · ' + s.key_masked;
     badge.className = 'hidden sm:inline text-[11px] font-medium text-emerald-300 font-manrope tracking-wide';
     badgeWrap.className = 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-emerald-950/50 border border-emerald-500/30 backdrop-blur-md';
     keyDot.className = 'relative inline-flex rounded-full h-2 w-2 bg-emerald-400';
     keyDotPing.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
-    keyInput.placeholder = 'Saved (' + s.key_masked + ') — enter new key to change';
   } else {
-    badge.textContent = 'Not Set';
+    badge.textContent = prov.toUpperCase() + ' · Not Set';
     badge.className = 'hidden sm:inline text-[11px] font-medium text-red-200 font-manrope tracking-wide';
     badgeWrap.className = 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-red-950/60 border border-[#ef233c]/40 backdrop-blur-md';
     keyDot.className = 'relative inline-flex rounded-full h-2 w-2 bg-[#ef233c]';
     keyDotPing.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75';
     panel.style.display = 'block';
-    msgEl.textContent = 'Please enter your Gemini API key and click Save.';
+    msgEl.textContent = `Please enter your ${prov.toUpperCase()} API key and click Save.`;
   }
   if (s.model) modelSel.value = s.model;
   if (s.has_git) btnUpdate.style.display = 'inline-flex';
@@ -763,7 +809,11 @@ document.getElementById('btn-new').onclick = () => startNewChat(WELCOME_MSG);
 
 document.getElementById('btn-save-settings').onclick = async () => {
   msgEl.textContent = 'Saving...';
-  const res = await apiReq('settings', 'POST', {api_key: keyInput.value, model: modelSel.value});
+  const res = await apiReq('settings', 'POST', {
+    provider: providerSel.value,
+    api_key: keyInput.value,
+    model: modelSel.value,
+  });
   if (res.error) { msgEl.textContent = res.error; return; }
   keyInput.value = '';
   applySettingsState(res);
