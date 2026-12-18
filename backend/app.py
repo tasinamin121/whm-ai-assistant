@@ -1,5 +1,6 @@
 """WHM AI assistant backend. Listens on 127.0.0.1 only; the WHM plugin CGI proxies to it."""
 from __future__ import annotations
+import base64
 import json
 import os
 import subprocess
@@ -137,6 +138,11 @@ class Confirm(BaseModel):
 class SettingsUpdate(BaseModel):
     api_key: str = ""
     model: str = ""
+
+
+class Transcribe(BaseModel):
+    audio_b64: str
+    mime_type: str = "audio/webm"
 
 
 @app.get("/settings")
@@ -314,6 +320,34 @@ def confirm_stream(b: Confirm, x_token: str = Header("")):
         yield from run_model_stream(s)
 
     return StreamingResponse(_gen(), media_type="application/x-ndjson")
+
+
+@app.post("/transcribe")
+def transcribe_audio(b: Transcribe, x_token: str = Header("")):
+    auth(x_token)
+    client = get_client()
+    try:
+        raw = base64.b64decode(b.audio_b64)
+    except Exception:
+        raise HTTPException(400, "Invalid base64 audio")
+    if not raw or len(raw) > 15 * 1024 * 1024:
+        raise HTTPException(400, "Audio is empty or too large (max 15MB)")
+
+    mime = (b.mime_type or "audio/webm").split(";")[0].strip()
+    prompt = (
+        "Transcribe this audio accurately into text. The speaker may speak in Bengali (বাংলা), "
+        "Banglish, or English, and may mention server/hosting technical terms (such as WHM, cPanel, "
+        "Apache, Nginx, Exim, SSL, SSH, domains, usernames, etc.). Output ONLY the exact transcribed "
+        "text with proper punctuation, no extra commentary or quotes."
+    )
+    try:
+        r = client.models.generate_content(
+            model=_current_model(),
+            contents=[prompt, types.Part.from_bytes(data=raw, mime_type=mime)],
+        )
+        return {"text": (r.text or "").strip()}
+    except Exception as e:
+        raise HTTPException(502, f"Transcription error: {e}")
 
 
 @app.post("/confirm")

@@ -337,6 +337,9 @@
           <!-- Composer -->
           <form id="f" class="flex items-center gap-2 bg-black/75 backdrop-blur-xl border border-white/10 focus-within:border-[#ef233c]/70 rounded-full p-1.5 pl-4 sm:pl-5 transition-all shadow-2xl">
             <input id="m" placeholder="Ask RX AI anything..." autocomplete="off" class="flex-1 min-w-0 bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none">
+            <button type="button" id="btn-mic" title="Voice input (Bengali / English)" class="shrink-0 w-9 h-9 rounded-full bg-white/5 border border-white/10 hover:border-[#ef233c]/60 text-zinc-300 hover:text-white inline-flex items-center justify-center transition-all cursor-pointer">
+              <iconify-icon icon="lucide:mic" class="w-4 h-4"></iconify-icon>
+            </button>
             <button type="submit" id="btn-send" class="shiny-cta group shrink-0">
               <span class="relative z-10 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white">
                 <span>Send</span>
@@ -550,22 +553,110 @@ function startThinking(labelText = 'Thinking & checking server...') {
   thinkingSid = sid;
   renderSidebar();
   const html = `
-    <div class="flex items-center gap-3">
-      <div class="flex items-end gap-1 h-4" aria-hidden="true">
-        <span class="think-bar"></span>
-        <span class="think-bar"></span>
-        <span class="think-bar"></span>
-        <span class="think-bar"></span>
+    <div class="flex flex-col gap-2 min-w-[210px]">
+      <div class="flex items-center gap-3">
+        <div class="flex items-end gap-1 h-4 shrink-0" aria-hidden="true">
+          <span class="think-bar"></span>
+          <span class="think-bar"></span>
+          <span class="think-bar"></span>
+          <span class="think-bar"></span>
+        </div>
+        <span class="think-status think-text-shimmer font-manrope font-semibold text-xs tracking-wide">${esc(labelText)}</span>
       </div>
-      <span class="think-text-shimmer font-manrope font-semibold text-xs tracking-wide">${esc(labelText)}</span>
+      <div class="think-feed hidden flex-col gap-1.5 pt-2 border-t border-white/10 text-xs"></div>
     </div>`;
-  return renderBubble('AI', html, true);
+  const el = renderBubble('AI', html, true);
+  return {
+    el,
+    statusEl: el.querySelector('.think-status'),
+    feedEl: el.querySelector('.think-feed'),
+    steps: [],
+    activeRow: null,
+  };
 }
 
-function stopThinking(waitEl) {
-  if (waitEl) waitEl.remove();
+function pushThinkEvent(ctx, ev) {
+  if (!ctx || !ev) return;
+  if (ev.type === 'status' && ev.text) {
+    ctx.statusEl.textContent = ev.text;
+  } else if (ev.type === 'thought' && ev.text) {
+    ctx.feedEl.classList.remove('hidden');
+    ctx.feedEl.classList.add('flex');
+    const row = document.createElement('div');
+    row.className = 'text-[11px] text-zinc-400 italic leading-snug flex items-start gap-1.5';
+    row.innerHTML = `<iconify-icon icon="lucide:sparkles" class="w-3.5 h-3.5 text-[#ef233c] shrink-0 mt-0.5"></iconify-icon><span>${esc(ev.text)}</span>`;
+    ctx.feedEl.append(row);
+    ctx.steps.push({kind: 'thought', text: ev.text});
+  } else if (ev.type === 'cmd') {
+    ctx.feedEl.classList.remove('hidden');
+    ctx.feedEl.classList.add('flex');
+    ctx.statusEl.textContent = ev.reason || ('Running ' + (ev.tool || 'command') + '...');
+    const row = document.createElement('div');
+    row.className = 'flex items-start gap-2 bg-black/60 border border-white/10 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-red-200';
+    row.innerHTML = `<span class="cmd-ind relative flex h-2 w-2 mt-1 shrink-0"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#ef233c] opacity-80"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-[#ef233c]"></span></span><span class="break-all">$ ${esc(ev.command || ev.tool || '')}</span>`;
+    ctx.feedEl.append(row);
+    ctx.activeRow = row;
+    ctx.steps.push({kind: 'cmd', command: ev.command || ev.tool || ''});
+  } else if (ev.type === 'cmd_done' && ctx.activeRow) {
+    const ind = ctx.activeRow.querySelector('.cmd-ind');
+    if (ind) ind.innerHTML = '<iconify-icon icon="lucide:check" class="w-3 h-3 text-emerald-400 -mt-0.5"></iconify-icon>';
+    ctx.activeRow = null;
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+function stopThinking(ctx) {
   thinkingSid = null;
   renderSidebar();
+  if (!ctx || !ctx.el) return;
+  const cmdCount = ctx.steps.filter(s => s.kind === 'cmd').length;
+  if (!ctx.steps.length) {
+    ctx.el.remove();
+    return;
+  }
+  // Collapse the live activity feed into a sleek expandable trace above the reply
+  const bubble = ctx.el.querySelector('.bubble');
+  const labelText = cmdCount ? `Ran ${cmdCount} background check${cmdCount > 1 ? 's' : ''}` : 'Thought process';
+  const itemsHtml = ctx.steps.map(s =>
+    s.kind === 'thought'
+      ? `<div class="text-[11px] text-zinc-400 italic flex items-start gap-1.5"><iconify-icon icon="lucide:sparkles" class="w-3 h-3 text-[#ef233c] shrink-0 mt-0.5"></iconify-icon><span>${esc(s.text)}</span></div>`
+      : `<div class="font-mono text-[11px] text-zinc-300 bg-black/60 border border-white/10 rounded-lg px-2.5 py-1.5 break-all flex items-start gap-1.5"><iconify-icon icon="lucide:check" class="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5"></iconify-icon><span>$ ${esc(s.command)}</span></div>`
+  ).join('');
+  bubble.className = 'bubble px-3 py-2 text-xs bg-white/[0.03] border border-white/10 text-zinc-400 rounded-xl';
+  bubble.innerHTML = `<details><summary class="cursor-pointer select-none flex items-center gap-2 font-manrope font-medium text-zinc-400 hover:text-white"><iconify-icon icon="lucide:terminal" class="w-3.5 h-3.5 text-[#ef233c]"></iconify-icon><span>${esc(labelText)}</span></summary><div class="mt-2 flex flex-col gap-1.5">${itemsHtml}</div></details>`;
+}
+
+async function streamReq(api, body, thinkCtx) {
+  const r = await fetch('?api=' + api, {method: 'POST', body: JSON.stringify(body)});
+  if (!r.body || !r.body.getReader) {
+    return r.json();
+  }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '', finalRes = null;
+  while (true) {
+    const {value, done} = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, {stream: true});
+    let idx;
+    while ((idx = buf.indexOf('\n')) !== -1) {
+      const line = buf.slice(0, idx).trim();
+      buf = buf.slice(idx + 1);
+      if (!line) continue;
+      try {
+        const ev = JSON.parse(line);
+        if (ev.type === 'done') finalRes = ev;
+        else pushThinkEvent(thinkCtx, ev);
+      } catch {}
+    }
+  }
+  if (buf.trim()) {
+    try {
+      const ev = JSON.parse(buf.trim());
+      if (ev.type === 'done') finalRes = ev;
+    } catch {}
+  }
+  return finalRes || {reply: 'No response received.', pending: []};
 }
 
 function loadChat(id) {
@@ -710,7 +801,7 @@ async function show(r) {
     const ids = [...box.querySelectorAll('input:checked')].map(i => i.value);
     pend.innerHTML = '';
     const wait = startThinking('Executing approved command(s)...');
-    const res = await apiReq('confirm', 'POST', {session: sid, approve_ids: ids});
+    const res = await streamReq('confirm_stream', {session: sid, approve_ids: ids}, wait);
     stopThinking(wait);
     await show(res);
   };
@@ -721,7 +812,7 @@ async function show(r) {
   denyBtn.onclick = async () => {
     pend.innerHTML = '';
     const wait = startThinking('Cancelling action...');
-    const res = await apiReq('confirm', 'POST', {session: sid, approve_ids: []});
+    const res = await streamReq('confirm_stream', {session: sid, approve_ids: []}, wait);
     stopThinking(wait);
     await show(res);
   };
@@ -739,9 +830,9 @@ document.getElementById('f').onsubmit = async e => {
   inputEl.value = '';
   add('You', t);
   sendBtn.disabled = true;
-  const wait = startThinking('Thinking & checking server...');
+  const wait = startThinking('Analyzing request...');
   try {
-    const res = await apiReq('chat', 'POST', {session: sid, message: t});
+    const res = await streamReq('chat_stream', {session: sid, message: t}, wait);
     stopThinking(wait);
     await show(res);
   } catch (err) {
@@ -750,6 +841,74 @@ document.getElementById('f').onsubmit = async e => {
   } finally {
     sendBtn.disabled = false;
     inputEl.focus();
+  }
+};
+
+// Gemini Voice Input (MediaRecorder -> /transcribe)
+const micBtn = document.getElementById('btn-mic');
+let mediaRec = null, audioChunks = [], recStream = null;
+
+function setMicState(state) {
+  if (state === 'recording') {
+    micBtn.className = 'shrink-0 w-9 h-9 rounded-full bg-[#ef233c] border border-[#ef233c] text-white inline-flex items-center justify-center animate-pulse shadow-[0_0_20px_rgba(239,35,60,0.8)] cursor-pointer';
+    micBtn.innerHTML = '<iconify-icon icon="lucide:square" class="w-3.5 h-3.5"></iconify-icon>';
+    inputEl.placeholder = 'Listening... click stop when done';
+  } else if (state === 'transcribing') {
+    micBtn.disabled = true;
+    micBtn.className = 'shrink-0 w-9 h-9 rounded-full bg-white/10 border border-[#ef233c]/50 text-[#ef233c] inline-flex items-center justify-center cursor-wait';
+    micBtn.innerHTML = '<iconify-icon icon="lucide:loader-2" class="w-4 h-4 animate-spin"></iconify-icon>';
+    inputEl.placeholder = 'Transcribing with Gemini...';
+  } else {
+    micBtn.disabled = false;
+    micBtn.className = 'shrink-0 w-9 h-9 rounded-full bg-white/5 border border-white/10 hover:border-[#ef233c]/60 text-zinc-300 hover:text-white inline-flex items-center justify-center transition-all cursor-pointer';
+    micBtn.innerHTML = '<iconify-icon icon="lucide:mic" class="w-4 h-4"></iconify-icon>';
+    inputEl.placeholder = 'Ask RX AI anything...';
+  }
+}
+
+micBtn.onclick = async () => {
+  if (mediaRec && mediaRec.state === 'recording') {
+    mediaRec.stop();
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    add('AI', 'Microphone is not supported in this browser or requires HTTPS.');
+    return;
+  }
+  try {
+    recStream = await navigator.mediaDevices.getUserMedia({audio: true});
+    const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+    mediaRec = mime ? new MediaRecorder(recStream, {mimeType: mime}) : new MediaRecorder(recStream);
+    audioChunks = [];
+    mediaRec.ondataavailable = e => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
+    mediaRec.onstop = async () => {
+      if (recStream) { recStream.getTracks().forEach(t => t.stop()); recStream = null; }
+      const blob = new Blob(audioChunks, {type: mediaRec.mimeType || 'audio/webm'});
+      setMicState('transcribing');
+      try {
+        const b64 = await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
+          fr.onerror = reject;
+          fr.readAsDataURL(blob);
+        });
+        const res = await apiReq('transcribe', 'POST', {audio_b64: b64, mime_type: blob.type || 'audio/webm'});
+        if (res.error) add('AI', 'Voice error: ' + res.error);
+        else if (res.text) {
+          inputEl.value = (inputEl.value ? inputEl.value + ' ' : '') + res.text;
+          inputEl.focus();
+        }
+      } catch (err) {
+        add('AI', 'Voice transcription failed: ' + err);
+      } finally {
+        setMicState('idle');
+      }
+    };
+    mediaRec.start();
+    setMicState('recording');
+  } catch (err) {
+    add('AI', 'Microphone access denied: ' + err.message);
+    setMicState('idle');
   }
 };
 

@@ -10,7 +10,7 @@ qs = urllib.parse.parse_qs(os.environ.get("QUERY_STRING", ""))
 api = qs.get("api", [""])[0]
 
 if api:
-    if api not in ("chat", "confirm", "settings", "update"):
+    if api not in ("chat", "confirm", "chat_stream", "confirm_stream", "transcribe", "settings", "update"):
         print("Status: 400\r\n\r\n"); sys.exit()
     method = os.environ.get("REQUEST_METHOD", "GET")
     body = None
@@ -20,6 +20,31 @@ if api:
         body = sys.stdin.read(length).encode() if length else b"{}"
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(f"{BACKEND}/{api}", data=body, headers=headers, method=method)
+
+    if api in ("chat_stream", "confirm_stream"):
+        sys.stdout.write("Content-Type: application/x-ndjson\r\nX-Accel-Buffering: no\r\nCache-Control: no-cache\r\n\r\n")
+        sys.stdout.flush()
+        try:
+            with urllib.request.urlopen(req, timeout=180) as resp:
+                while True:
+                    line = resp.readline()
+                    if not line:
+                        break
+                    sys.stdout.write(line.decode(errors="replace"))
+                    sys.stdout.flush()
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode(errors="replace")
+            try:
+                detail = json.loads(err_body).get("detail", err_body)
+            except Exception:
+                detail = err_body
+            sys.stdout.write(json.dumps({"type": "done", "reply": f"Error ({e.code}): {detail}", "pending": []}) + "\n")
+            sys.stdout.flush()
+        except Exception as e:
+            sys.stdout.write(json.dumps({"type": "done", "reply": f"Backend error: {e}", "pending": []}) + "\n")
+            sys.stdout.flush()
+        sys.exit()
+
     try:
         data = urllib.request.urlopen(req, timeout=120).read().decode()
     except urllib.error.HTTPError as e:
