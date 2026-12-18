@@ -5,7 +5,8 @@ APP=/opt/whm-ai-assistant
 CGI=/usr/local/cpanel/whostmgr/docroot/cgi/ai_assistant
 
 cd "$APP"
-git pull --ff-only
+git fetch origin
+git reset --hard "origin/$(git rev-parse --abbrev-ref HEAD)"
 "$APP/venv/bin/pip" install -q -r "$APP/backend/requirements.txt"
 cp "$APP/plugin/ai_assistant.cgi" "$APP/plugin/ui.html" "$CGI/"
 PY3=$(command -v python3 || echo /usr/bin/python3)

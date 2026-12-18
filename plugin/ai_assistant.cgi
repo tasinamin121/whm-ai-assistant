@@ -34,5 +34,5 @@ if api:
     print("Content-Type: application/json\r\n\r\n" + data)
     sys.exit()
 
-print("Content-Type: text/html\r\n\r\n")
+print("Content-Type: text/html; charset=utf-8\r\n\r\n")
 print(open(os.path.join(os.path.dirname(__file__), "ui.html")).read())
