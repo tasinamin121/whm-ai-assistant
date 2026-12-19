@@ -30,6 +30,8 @@ PY3=$(command -v python3 || echo /usr/bin/python3)
 sed -i 's/\r$//' "$CGI/ai_assistant.cgi"
 sed -i "1s|^#!.*|#!$PY3|" "$CGI/ai_assistant.cgi"
 chmod 700 "$CGI/ai_assistant.cgi"
+cp -f "$APP/plugin/ai_assistant.conf" "$CGI/ai_assistant.conf"
+/usr/local/cpanel/bin/register_appconfig "$APP/plugin/ai_assistant.conf" >/dev/null 2>&1 || true
 
 if [ "$1" != "--no-restart" ]; then
   systemctl restart whm-ai-assistant

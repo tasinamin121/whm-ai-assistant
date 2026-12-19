@@ -410,8 +410,16 @@ function closeSidebar() {
   backdrop.classList.add('hidden');
 }
 
-function saveChats() {
+function saveChats(chatObj = null) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(chats.slice(0, 40))); } catch {}
+  if (chatObj && chatObj.id) {
+    apiReq('chats_save', 'POST', {
+      id: chatObj.id,
+      title: chatObj.title || 'New Chat',
+      updatedAt: chatObj.updatedAt || Date.now(),
+      messages: (chatObj.messages || []).slice(-100),
+    }).catch(() => {});
+  }
 }
 
 function getChat(id = sid) {
@@ -545,7 +553,7 @@ function add(who, text, isHtml = false, persist = true, images = []) {
       }
       c.updatedAt = Date.now();
       chats = [c, ...chats.filter(x => x.id !== c.id)];
-      saveChats();
+      saveChats(c);
       renderSidebar();
     }
   }
@@ -562,7 +570,7 @@ function addAnimated(who, text) {
     c.messages.push({who, text: full, isHtml: false});
     c.updatedAt = Date.now();
     chats = [c, ...chats.filter(x => x.id !== c.id)];
-    saveChats();
+    saveChats(c);
     renderSidebar();
   }
 
@@ -722,6 +730,7 @@ function startNewChat(welcomeText = WELCOME_MSG) {
 function deleteChat(id) {
   chats = chats.filter(c => c.id !== id);
   saveChats();
+  apiReq('chats_delete', 'POST', {id}).catch(() => {});
   if (id === sid) {
     if (chats.length) loadChat(chats[0].id);
     else startNewChat();
@@ -1122,8 +1131,24 @@ micBtn.onclick = async () => {
   }
 };
 
-if (chats.length) loadChat(chats[0].id);
-else startNewChat();
+async function initChats() {
+  try {
+    const res = await apiReq('chats');
+    if (res && Array.isArray(res.chats)) {
+      if (res.chats.length) {
+        chats = res.chats;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(chats.slice(0, 40))); } catch {}
+      } else if (chats.length) {
+        // Migrate existing localStorage chats to shared server storage
+        for (const c of chats.slice(0, 20)) saveChats(c);
+      }
+    }
+  } catch {}
+  if (chats.length) loadChat(chats[0].id);
+  else startNewChat();
+}
+
+initChats();
 apiReq('settings').then(applySettingsState);
 </script>
 </body>

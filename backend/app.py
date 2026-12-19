@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -20,6 +21,12 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(APP_DIR) if os.path.basename(APP_DIR) == "backend" else APP_DIR
 ENV_FILE = os.environ.get("ENV_FILE", os.path.join(APP_DIR, ".env"))
 PERSISTENT_ENV = os.environ.get("PERSISTENT_ENV", "/etc/whm-ai-assistant/settings.env")
+CHATS_FILE = os.environ.get(
+    "CHATS_FILE",
+    "/etc/whm-ai-assistant/chats.json" if os.path.isdir("/etc/whm-ai-assistant") or os.access("/etc", os.W_OK)
+    else os.path.join(APP_DIR, "chats.json"),
+)
+_chats_lock = threading.Lock()
 load_dotenv(ENV_FILE)
 if os.path.isfile(PERSISTENT_ENV):
     load_dotenv(PERSISTENT_ENV, override=True)
@@ -297,6 +304,74 @@ class ExplainReq(BaseModel):
     name: str = ""
     command: str
     reason: str = ""
+
+
+class ChatRecord(BaseModel):
+    id: str
+    title: str = "New Chat"
+    updatedAt: int = 0
+    messages: list[dict] = []
+
+
+class ChatDelete(BaseModel):
+    id: str
+
+
+def _read_chats() -> list[dict]:
+    if not os.path.isfile(CHATS_FILE):
+        return []
+    try:
+        with open(CHATS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _write_chats(items: list[dict]):
+    d = os.path.dirname(CHATS_FILE)
+    if d:
+        os.makedirs(d, mode=0o700, exist_ok=True)
+    tmp = CHATS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(items[:60], f, ensure_ascii=False)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, CHATS_FILE)
+
+
+@app.get("/chats")
+def get_chats(x_token: str = Header("")):
+    auth(x_token)
+    with _chats_lock:
+        items = _read_chats()
+    items.sort(key=lambda c: c.get("updatedAt", 0), reverse=True)
+    return {"chats": items}
+
+
+@app.post("/chats_save")
+def save_chat(b: ChatRecord, x_token: str = Header("")):
+    auth(x_token)
+    rec = {
+        "id": b.id,
+        "title": (b.title or "New Chat")[:80],
+        "updatedAt": b.updatedAt or int(time.time() * 1000),
+        "messages": b.messages[-100:],
+    }
+    with _chats_lock:
+        items = [c for c in _read_chats() if c.get("id") != b.id]
+        items.insert(0, rec)
+        items.sort(key=lambda c: c.get("updatedAt", 0), reverse=True)
+        _write_chats(items)
+    return {"ok": True}
+
+
+@app.post("/chats_delete")
+def delete_chat_api(b: ChatDelete, x_token: str = Header("")):
+    auth(x_token)
+    with _chats_lock:
+        items = [c for c in _read_chats() if c.get("id") != b.id]
+        _write_chats(items)
+    return {"ok": True}
 
 
 @app.get("/models")

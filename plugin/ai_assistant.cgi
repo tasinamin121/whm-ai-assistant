@@ -6,11 +6,16 @@ import os, sys, json, urllib.request, urllib.error, urllib.parse
 BACKEND = "http://127.0.0.1:8765"
 TOKEN = open("/usr/local/cpanel/whostmgr/docroot/cgi/ai_assistant/token").read().strip()
 
+remote_user = os.environ.get("REMOTE_USER", "").strip()
+if remote_user and remote_user != "root":
+    print("Status: 403 Forbidden\r\nContent-Type: text/plain\r\n\r\nAccess denied: root only.")
+    sys.exit()
+
 qs = urllib.parse.parse_qs(os.environ.get("QUERY_STRING", ""))
 api = qs.get("api", [""])[0]
 
 if api:
-    if api not in ("chat", "confirm", "chat_stream", "confirm_stream", "transcribe", "explain", "models", "settings", "update"):
+    if api not in ("chat", "confirm", "chat_stream", "confirm_stream", "transcribe", "explain", "models", "chats", "chats_save", "chats_delete", "settings", "update"):
         print("Status: 400\r\n\r\n"); sys.exit()
     method = os.environ.get("REQUEST_METHOD", "GET")
     body = None
